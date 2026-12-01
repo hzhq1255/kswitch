@@ -18,6 +18,7 @@ var errCancelled = errors.New("cancelled")
 type console struct {
 	in           *bufio.Reader
 	out          io.Writer
+	lang         language
 	askFunc      func(string) (string, error)
 	confirmFunc  func(string) error
 	pickFunc     func(string, []string) (int, error)
@@ -44,11 +45,11 @@ func (c console) confirm(prompt string) error {
 	if c.confirmFunc != nil {
 		return c.confirmFunc(prompt)
 	}
-	answer, err := c.ask(prompt + " [y/N] ")
+	answer, err := c.ask(prompt + c.lang.text(" [y/N] "))
 	if err != nil {
 		return err
 	}
-	if !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") {
+	if !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") && !(c.lang == simplifiedChinese && answer == "是") {
 		return errCancelled
 	}
 	return nil

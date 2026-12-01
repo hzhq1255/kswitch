@@ -15,15 +15,17 @@ import (
 
 	"github.com/hzhq1255/kswitch/internal/kube"
 	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/rivo/tview"
 )
 
 type app struct {
-	console  console
-	out      io.Writer
-	home     string
-	store    library.Store
-	terminal bool
-	lang     language
+	console      console
+	out          io.Writer
+	home         string
+	store        library.Store
+	terminal     bool
+	lang         language
+	shellWrapper bool
 }
 
 type row struct {
@@ -105,7 +107,7 @@ func (a app) list(query, group, probeStatus string) error {
 	if err != nil {
 		return err
 	}
-	a.table(filterRows(rows, query, group, probeStatus))
+	a.table(filterRows(rows, query, group, a.lang.canonicalProbeStatus(probeStatus)))
 	return nil
 }
 
@@ -116,8 +118,9 @@ func filterRows(rows []row, query, group, probeStatus string) []row {
 }
 
 func (a app) table(rows []row) {
-	w := tabwriter.NewWriter(a.out, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tNAME\tGROUP\tTAGS\tAPI SERVER\tK8S VERSION (LAST)\tPROBE (LAST)\tCONTEXT\tUSER\tNAMESPACE")
+	tr := a.lang.text
+	headings := tr("ID\tNAME\tGROUP\tTAGS\tAPI SERVER\tK8S VERSION (LAST)\tPROBE (LAST)\tCONTEXT\tUSER\tNAMESPACE")
+	lines := [][]string{strings.Split(headings, "\t")}
 	for _, item := range rows {
 		version := item.Probe.Version
 		if version == "" {
@@ -127,13 +130,37 @@ func (a app) table(rows []row) {
 		if context == "" {
 			context = item.Entry.Context
 		}
-		fmt.Fprintln(w, strings.Join([]string{
+		lines = append(lines, []string{
 			item.ID, display(item.Name), display(item.Group), display(strings.Join(item.Tags, ",")),
-			display(item.Server), display(version), display(status(item)), display(context),
+			display(item.Server), display(version), display(tr(status(item))), display(context),
 			display(item.User), display(item.Namespace),
-		}, "\t"))
+		})
+	}
+	if a.lang == simplifiedChinese {
+		writeWideTable(a.out, lines)
+		return
+	}
+	w := tabwriter.NewWriter(a.out, 0, 2, 2, ' ', 0)
+	for _, line := range lines {
+		fmt.Fprintln(w, strings.Join(line, "\t"))
 	}
 	w.Flush()
+}
+
+func writeWideTable(out io.Writer, lines [][]string) {
+	cellWidth := func(value string) int { return tview.TaggedStringWidth(tview.Escape(value)) }
+	widths := make([]int, len(lines[0])-1)
+	for _, line := range lines {
+		for i := range widths {
+			widths[i] = max(widths[i], cellWidth(line[i]))
+		}
+	}
+	for _, line := range lines {
+		for i, width := range widths {
+			fmt.Fprint(out, line[i], strings.Repeat(" ", width-cellWidth(line[i])+2))
+		}
+		fmt.Fprintln(out, line[len(widths)])
+	}
 }
 
 func (a app) choose(query string) (row, error) {
@@ -168,13 +195,13 @@ func (a app) choose(query string) (row, error) {
 		}
 	}
 	if query != "" {
-		fmt.Fprintln(a.console.out, "Ambiguous match; choose an ID or number.")
+		fmt.Fprintln(a.console.out, a.lang.text("Ambiguous match; choose an ID or number."))
 	}
 	for i, item := range rows {
 		fmt.Fprintf(a.console.out, "%d. %s\n", i+1, choiceLine(item))
 	}
 	for {
-		answer, err := a.console.ask("Choose number or ID (/search, q to cancel): ")
+		answer, err := a.console.ask(a.lang.text("Choose number or ID (/search, q to cancel): "))
 		if err != nil {
 			return row{}, err
 		}

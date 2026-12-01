@@ -111,7 +111,7 @@ func (a app) sourcePrompt() (kind, value string, err error) {
 		}
 		answer = []string{"local", "legacy", "ssh"}[index]
 	} else {
-		answer, err = a.console.ask("Source: [1] local file, [2] old config-* files, [3] SSH, [q] cancel: ")
+		answer, err = a.console.ask(a.lang.text("Source: [1] local file, [2] old config-* files, [3] SSH, [q] cancel: "))
 	}
 	if err != nil {
 		return "", "", err

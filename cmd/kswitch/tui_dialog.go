@@ -321,11 +321,12 @@ func (u *terminalUI) run(title string, operation func(app) error) {
 				return
 			}
 			text := strings.TrimSpace(output.String())
+			err = a.lang.localize(err)
 			if reloadErr := u.reload(); reloadErr != nil {
-				err = errors.Join(err, reloadErr)
+				err = errors.Join(err, a.lang.localize(reloadErr))
 			}
 			if err != nil {
-				text += fmt.Sprintf("\n\n%s", display(a.lang.text(err.Error())))
+				text += fmt.Sprintf("\n\n%s", display(err.Error()))
 			}
 			if text == "" {
 				text = a.lang.text("Done.")

@@ -311,7 +311,7 @@ func (a app) chooseContexts(source string, options []contextOption) ([]string, e
 	if a.console.contextsFunc != nil {
 		return a.console.contextsFunc(source, options)
 	}
-	fmt.Fprintf(a.console.out, "\nSource: %s\n", display(source))
+	fmt.Fprintf(a.console.out, a.lang.text("\nSource: %s\n"), display(source))
 	defaultChoice := ""
 	contexts := make([]string, 0, len(options))
 	for i, option := range options {
@@ -323,7 +323,7 @@ func (a app) chooseContexts(source string, options []contextOption) ([]string, e
 		fmt.Fprintf(a.console.out, "%d. %s%s | %s\n", i+1, display(option.name), mark, display(option.detail))
 		contexts = append(contexts, option.name)
 	}
-	answer, err := a.console.ask(fmt.Sprintf("Contexts (comma-separated numbers, all, q; default %s): ", defaultChoice))
+	answer, err := a.console.ask(fmt.Sprintf(a.lang.text("Contexts (comma-separated numbers, all, q; default %s): "), defaultChoice))
 	if err != nil {
 		return nil, err
 	}
@@ -429,7 +429,7 @@ func (a app) form(entry *library.Entry, entries []library.Entry) error {
 		}
 		return checkName(entry.Name)
 	}
-	fmt.Fprintln(a.console.out, "Enter keeps the value, - clears optional fields, /cancel cancels. Use ?text to find groups or tags.")
+	fmt.Fprintln(a.console.out, a.lang.text("Enter keeps the value, - clears optional fields, /cancel cancels. Use ?text to find groups or tags."))
 	var err error
 	if entry.Name, err = a.field("Name", entry.Name, nil); err != nil {
 		return err
@@ -451,7 +451,7 @@ func (a app) form(entry *library.Entry, entries []library.Entry) error {
 
 func (a app) field(label, old string, suggestions []string) (string, error) {
 	for {
-		value, err := a.console.ask(fmt.Sprintf("%s [%s]: ", label, display(old)))
+		value, err := a.console.ask(fmt.Sprintf(a.lang.text("%s [%s]: "), a.lang.text(label), display(old)))
 		if err != nil {
 			return "", err
 		}

@@ -1,11 +1,25 @@
 # The binary handles all operations. Only this function changes the caller's environment.
 function kswitch() {
-    local target
-    if [[ ${1-} == -e || ${1-} == --env || ( ${1-} == use && ( ${2-} == -e || ${2-} == --env ) ) ]]; then
-        target=$(command kswitch "$@") || return $?
+    local target message wrapper=1
+    local -a action=("$@")
+    if [[ ${action[1]-} == --lang && ${#action} -ge 2 ]]; then
+        action=("${action[@]:2}")
+    elif [[ ${action[1]-} == --lang=* ]]; then
+        action=("${action[@]:1}")
+    fi
+    if [[ ${action[1]-} == -e || ${action[1]-} == --env || ( ${action[1]-} == use && ( ${action[2]-} == -e || ${action[2]-} == --env ) ) ]]; then
+        [[ -t 1 ]] && wrapper=tty
+        target=$(_KSWITCH_ZSH_WRAPPER=$wrapper command kswitch "$@") || return $?
+        if [[ $target == "KSWITCH-ENV "*$'\n'* ]]; then
+            message=${target%%$'\n'*}
+            message=${message#KSWITCH-ENV }
+            target=${target#*$'\n'}
+        else
+            message="Switched (env): $target"
+        fi
         [[ -n $target ]] || return 1
         export KUBECONFIG="$target"
-        print -r -- "Switched (env): $target"
+        print -r -- "$message"
         return 0
     fi
     command kswitch "$@"
@@ -36,37 +50,42 @@ function _get_current_kswtich_cluster_function() {
 
 function _kswitch_complete() {
     local -a commands candidates
-    commands=(use current ls show edit import probe rm backup restore tui help -e --env)
+    local command_index=2
+    commands=(use current ls show edit import probe rm backup restore tui help -e --env --lang)
+    if [[ "${words[CURRENT-1]}" == --lang ]]; then
+        compadd -- zh-CN en auto
+        return
+    fi
     case "${words[2]}" in
+        --lang) command_index=4 ;;
+        --lang=*) command_index=3 ;;
+    esac
+    case "${words[command_index]}" in
         import)
-            if (( CURRENT > 2 )); then
+            if (( CURRENT > command_index )); then
                 compadd -- --legacy --all-contexts --context --name --group --tags --description --no-edit --refresh --ssh --remote-path
                 _files
                 return
             fi
             ;;
         backup|restore)
-            if (( CURRENT > 2 )); then
+            if (( CURRENT > command_index )); then
                 _files
                 return
             fi
             ;;
         tui)
-            if (( CURRENT > 2 )); then
-                if [[ "${words[CURRENT-1]}" == --lang ]]; then
-                    compadd -- zh-CN en auto
-                else
-                    compadd -- --lang
-                fi
+            if (( CURRENT > command_index )); then
+                compadd -- --lang
                 return
             fi
             ;;
         current|help)
-            (( CURRENT > 2 )) && return
+            (( CURRENT > command_index )) && return
             ;;
     esac
-    (( CURRENT == 2 )) && compadd -- "${commands[@]}"
-    if [[ "${words[2]}" == use ]]; then
+    (( CURRENT == command_index )) && compadd -- "${commands[@]}"
+    if [[ "${words[command_index]}" == use ]]; then
         compadd -- -e --env
     fi
     candidates=("${(@f)$(command kswitch __complete 2>/dev/null)}")

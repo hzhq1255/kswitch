@@ -241,7 +241,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 func TestChineseTUILocalizesWorkflowAndPreservesData(t *testing.T) {
 	env := isolate(t)
 	t.Setenv("KSWITCH_LANG", "")
-	lang, err := tuiLanguage("")
+	lang, err := selectLanguage("", simplifiedChinese)
 	if err != nil {
 		t.Fatal(err)
 	}

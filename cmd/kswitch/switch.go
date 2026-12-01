@@ -49,6 +49,13 @@ func (a app) use(args []string) error {
 				if strings.ContainsRune(target, os.PathListSeparator) {
 					return errors.New("managed path cannot be represented as one KUBECONFIG entry")
 				}
+				// Only the zsh wrapper opts into the extra display line.
+				// The raw path follows it and is never translated or sanitized.
+				if a.shellWrapper {
+					if _, err := fmt.Fprintf(a.out, "KSWITCH-ENV %s\n", fmt.Sprintf(a.lang.text("Switched (env): %s"), display(target))); err != nil {
+						return err
+					}
+				}
 				_, err := fmt.Fprintln(a.out, target)
 				return err
 			}

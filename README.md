@@ -36,7 +36,7 @@ kswitch tui                           # 打开全屏终端管理界面
 kswitch tui --lang en                 # 本次使用英文界面
 ```
 
-TUI 默认使用简体中文。可用 `--lang zh-CN|en|auto` 选择本次语言，也可以在 shell 里设置 `KSWITCH_LANG`；命令行参数优先。`auto` 按 `LC_ALL`、`LC_MESSAGES`、`LANG` 中第一个非空值选择。CLI 命令、选项和输出格式不随 TUI 语言变化。
+TUI 和直接在终端运行的 CLI 默认使用简体中文。用 `kswitch --lang en ls` 或 `kswitch --lang auto current` 临时选择语言；也可以用 `export KSWITCH_LANG=zh-CN` 设置当前 shell 的默认语言，命令行参数优先。`auto` 按 `LC_ALL`、`LC_MESSAGES`、`LANG` 中第一个非空值选择。CLI 输出到管道或文件且未指定语言时，保留英文；供 zsh 使用的路径、补全和提示符数据始终不翻译。中文版 `ls --status` 接受中文状态或原英文状态，例如 `kswitch ls --status 未探测`。
 
 在 `kswitch tui` 中，用 `Tab` 或 `←` / `→` 在左侧操作栏和右侧目录之间切换；`↑` / `↓` 移动，`Enter` 打开详情或执行选中的操作。`/` 搜索，`g` 按分组筛选，`s` 按探测状态筛选，`x` 清除筛选。对选中条目按 `e` 编辑、`p` 探测、`u` 切换全局默认、`d` 删除。`a` 导入，`b` 备份，`r` 恢复，`?` 看快捷键，`q` 退出。
 

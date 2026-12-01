@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kswitch/internal/kube"
 	"github.com/rivo/tview"
 	"golang.org/x/term"
 )
@@ -305,8 +304,7 @@ func (u *terminalUI) setFilter(label string, value *string) {
 }
 
 func (u *terminalUI) selectProbeStatus() {
-	statuses := []string{"", "not probed", kube.Available, kube.Authentication, kube.Forbidden, kube.TLSError,
-		kube.Network, kube.Timeout, kube.Invalid, kube.ExternalAuth, kube.Unverified}
+	statuses := append([]string{""}, probeStatusNames...)
 	labels := []string{u.backend.lang.text("All probe statuses")}
 	for _, status := range statuses[1:] {
 		labels = append(labels, u.backend.lang.text(status))

@@ -11,7 +11,7 @@ trap '
 ' EXIT
 export HOME="$sandbox/home" KSWITCH_HOME="$sandbox/library with spaces"
 export PATH="${binary:h}:$PATH" KSWITCH_NO_FZF=1
-unset KUBECONFIG
+unset KUBECONFIG KSWITCH_LANG
 mkdir -m 700 "$HOME" "$HOME/.kube"
 source "$plugin"
 zsh -fc '
@@ -58,9 +58,9 @@ for name in alpha beta; do
         set -eu
         source "$1"
         if [[ $2 == alpha ]]; then
-            kswitch -e "$2" || { print error > "$3/ready-$2"; exit 1; }
+            kswitch --lang zh-CN -e "$2" > "$3/switch-$2" || { print error > "$3/ready-$2"; exit 1; }
         else
-            kswitch use --env "$2" || { print error > "$3/ready-$2"; exit 1; }
+            kswitch --lang=en use --env "$2" > "$3/switch-$2" || { print error > "$3/ready-$2"; exit 1; }
         fi
         target=$KUBECONFIG
         print ready > "$3/ready-$2"
@@ -78,6 +78,8 @@ done
 read -r alpha_status < "$sandbox/ready-alpha"
 read -r beta_status < "$sandbox/ready-beta"
 if [[ $alpha_status == ready && $beta_status == ready ]]; then
+    grep -q '^已切换当前会话：' "$sandbox/switch-alpha"
+    grep -q '^Switched (env): ' "$sandbox/switch-beta"
     [[ $(readlink "$HOME/.kube/config") == "$initial" && -z ${KUBECONFIG-} ]]
     kswitch use beta
     kswitch use global
