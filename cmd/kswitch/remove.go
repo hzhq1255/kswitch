@@ -15,7 +15,8 @@ func (a app) remove(query string) error {
 		return err
 	}
 	path := a.store.Path(item.ID)
-	fmt.Fprintf(a.console.out, "Delete %s (%s) | API Server: %s\nConfig: %s\n",
+	tr := a.lang.text
+	fmt.Fprintf(a.console.out, tr("Delete %s (%s) | API Server: %s\nConfig: %s\n"),
 		display(item.Name), item.ID, display(item.Server), display(path))
 	global, err := references(a.defaultPath(), path)
 	if err != nil {
@@ -24,18 +25,18 @@ func (a app) remove(query string) error {
 	if global {
 		return errors.New("this entry is the global default; switch it before deleting")
 	}
-	fmt.Fprintln(a.console.out, "Global default: not referenced")
+	fmt.Fprintln(a.console.out, tr("Global default: not referenced"))
 	for _, source := range filepath.SplitList(os.Getenv("KUBECONFIG")) {
 		found, err := references(source, path)
 		if err != nil {
-			fmt.Fprintf(a.console.out, "Could not check KUBECONFIG path: %s\n", display(source))
+			fmt.Fprintf(a.console.out, tr("Could not check KUBECONFIG path: %s\n"), display(source))
 		}
 		if found {
-			fmt.Fprintf(a.console.out, "Current shell's KUBECONFIG references this entry via %s\n", display(source))
+			fmt.Fprintf(a.console.out, tr("Current shell's KUBECONFIG references this entry via %s\n"), display(source))
 		}
 	}
-	fmt.Fprintln(a.console.out, "Other shells may still reference this config; they cannot be checked here.")
-	if err := a.console.confirm("Delete this entry and its credential file?"); err != nil {
+	fmt.Fprintln(a.console.out, tr("Other shells may still reference this config; they cannot be checked here."))
+	if err := a.console.confirm(tr("Delete this entry and its credential file?")); err != nil {
 		return err
 	}
 	return a.defaultLock(func() error {

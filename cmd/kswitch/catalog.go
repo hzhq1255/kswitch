@@ -23,6 +23,7 @@ type app struct {
 	home     string
 	store    library.Store
 	terminal bool
+	lang     language
 }
 
 type row struct {
@@ -247,23 +248,24 @@ func (a app) showItem(item row) {
 }
 
 func (a app) writeDetails(out io.Writer, item row) {
+	tr := a.lang.text
 	source := item.Source.Locator
 	if item.Source.Path != "" {
 		source += ":" + item.Source.Path
 	}
-	fmt.Fprintf(out, "Cluster: %s\nDescription: %s\nSource: %s %s\nConfig: %s\n",
-		display(item.Cluster), display(item.Description), display(item.Source.Kind), display(source), display(a.store.Path(item.ID)))
+	fmt.Fprintf(out, tr("Cluster: %s\nDescription: %s\nSource: %s %s\nConfig: %s\n"),
+		display(item.Cluster), display(item.Description), display(tr(item.Source.Kind)), display(source), display(a.store.Path(item.ID)))
 	if item.problem != nil {
-		fmt.Fprintln(out, "Config problem:", display(item.problem.Error()))
+		fmt.Fprintln(out, tr("Config problem:"), display(tr(item.problem.Error())))
 	}
 	if !item.Probe.Time.IsZero() {
-		fmt.Fprintln(out, "Last probed:", item.Probe.Time.Format("2006-01-02 15:04:05 MST"))
+		fmt.Fprintln(out, tr("Last probed:"), item.Probe.Time.Format("2006-01-02 15:04:05 MST"))
 	}
 	if len(item.Dependencies) > 0 {
-		fmt.Fprintln(out, "Dependencies:", strings.Join(item.Dependencies, ", "))
+		fmt.Fprintln(out, tr("Dependencies:"), a.lang.dependencies(item.Dependencies))
 	}
 	if samePath(a.defaultPath(), a.store.Path(item.ID)) {
-		fmt.Fprintln(out, "Global default: yes")
+		fmt.Fprintln(out, tr("Global default: yes"))
 	}
 }
 
@@ -280,7 +282,7 @@ func (a app) edit(query string) error {
 	if err := a.form(&edited, entries); err != nil {
 		return err
 	}
-	if err := a.console.confirm("Save management info for " + display(item.ID) + "?"); err != nil {
+	if err := a.console.confirm(fmt.Sprintf(a.lang.text("Save management info for %s?"), display(item.ID))); err != nil {
 		return err
 	}
 	return a.store.With(func(tx *library.Session) error {

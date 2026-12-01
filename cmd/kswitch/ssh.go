@@ -104,7 +104,8 @@ func (w *sshOutput) Write(data []byte) (int, error) {
 func (a app) sourcePrompt() (kind, value string, err error) {
 	var answer string
 	if a.console.pickFunc != nil {
-		index, pickErr := a.console.pickFunc("Import source", []string{"Local kubeconfig file", "Legacy ~/.kube/config-* files", "SSH host"})
+		tr := a.lang.text
+		index, pickErr := a.console.pickFunc("Import source", []string{tr("Local kubeconfig file"), tr("Legacy ~/.kube/config-* files"), tr("SSH host")})
 		if pickErr != nil {
 			return "", "", pickErr
 		}
@@ -117,12 +118,12 @@ func (a app) sourcePrompt() (kind, value string, err error) {
 	}
 	switch answer {
 	case "1", "local":
-		value, err = a.console.ask("Local kubeconfig path (empty to cancel): ")
+		value, err = a.console.ask(a.lang.text("Local kubeconfig path (empty to cancel): "))
 		kind = "local"
 	case "2", "legacy":
 		return "legacy", "", nil
 	case "3", "ssh":
-		value, err = a.console.ask("SSH alias, address or user@host (empty to cancel): ")
+		value, err = a.console.ask(a.lang.text("SSH alias, address or user@host (empty to cancel): "))
 		kind = "ssh"
 	case "", "q":
 		return "", "", errCancelled
@@ -136,7 +137,7 @@ func (a app) sourcePrompt() (kind, value string, err error) {
 }
 
 func (a app) sshPath() (string, error) {
-	value, err := a.console.ask(fmt.Sprintf("Remote kubeconfig path [%s] (/cancel to cancel): ", defaultRemote))
+	value, err := a.console.ask(fmt.Sprintf(a.lang.text("Remote kubeconfig path [%s] (/cancel to cancel): "), defaultRemote))
 	if value == "/cancel" && err == nil {
 		return "", errCancelled
 	}

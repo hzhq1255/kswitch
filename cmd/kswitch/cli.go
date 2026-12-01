@@ -30,7 +30,7 @@ const usage = `KSwitch manages standalone Kubernetes contexts.
   kswitch rm [NAME|ID]                   Preview references, then confirm deletion
   kswitch backup FILE                    Export private, versioned library backup
   kswitch restore [--to LIBRARY] FILE    Validate, preview and restore to an empty library
-  kswitch tui                            Open the terminal library manager
+  kswitch tui [--lang zh-CN|en|auto]     Open the terminal library manager
 `
 
 func run(args []string, in io.Reader, out, stderr io.Writer) error {
@@ -102,8 +102,15 @@ func (a app) dispatch(args []string) error {
 	case "restore":
 		return a.restore(rest)
 	case "tui":
-		if len(rest) != 0 {
+		fs := flags("tui")
+		lang := fs.String("lang", "", "")
+		if fs.Parse(rest) != nil || fs.NArg() != 0 {
 			return flagSyntax
+		}
+		var err error
+		a.lang, err = tuiLanguage(*lang)
+		if err != nil {
+			return err
 		}
 		return a.tui()
 	case "__complete":

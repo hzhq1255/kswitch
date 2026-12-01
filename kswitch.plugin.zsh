@@ -51,7 +51,17 @@ function _kswitch_complete() {
                 return
             fi
             ;;
-        current|tui|help)
+        tui)
+            if (( CURRENT > 2 )); then
+                if [[ "${words[CURRENT-1]}" == --lang ]]; then
+                    compadd -- zh-CN en auto
+                else
+                    compadd -- --lang
+                fi
+                return
+            fi
+            ;;
+        current|help)
             (( CURRENT > 2 )) && return
             ;;
     esac

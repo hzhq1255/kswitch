@@ -13,12 +13,43 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/rivo/tview"
 )
 
 type uiDriver struct {
 	t      *testing.T
 	ui     *terminalUI
 	screen tcell.SimulationScreen
+}
+
+func startTestUI(t *testing.T, a app) (uiDriver, func()) {
+	t.Helper()
+	ui, err := newTerminalUI(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sim := tcell.NewSimulationScreen("UTF-8")
+	ui.screen.SetScreen(sim)
+	sim.SetSize(120, 34)
+	finished := make(chan error, 1)
+	go func() { finished <- ui.screen.Run() }()
+	stopped := false
+	t.Cleanup(func() {
+		if !stopped {
+			ui.screen.Stop()
+			<-finished
+		}
+	})
+	quit := func() {
+		t.Helper()
+		ui.screen.QueueEvent(tcell.NewEventKey(tcell.KeyRune, 'q', tcell.ModNone))
+		err := <-finished
+		stopped = true
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return uiDriver{t, ui, sim}, quit
 }
 
 func (d uiDriver) press(keys ...tcell.Key) {
@@ -47,13 +78,15 @@ func (d uiDriver) expect(parts ...string) {
 		var output strings.Builder
 		d.ui.screen.QueueUpdate(func() {
 			cells, width, _ := d.screen.GetContents()
-			for i, cell := range cells {
+			for i := 0; i < len(cells); {
 				if i > 0 && i%width == 0 {
 					output.WriteByte('\n')
 				}
-				for _, value := range cell.Runes {
-					output.WriteRune(value)
-				}
+				text := string(cells[i].Runes)
+				output.WriteString(text)
+				// A wide glyph owns two terminal cells. The second cell may
+				// contain old simulation data and is not visible to the user.
+				i += max(1, tview.TaggedStringWidth(text))
 			}
 		})
 		all := true
@@ -89,24 +122,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	data := strings.Replace(config(server.URL, "test-tui"), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1)
 	put(t, source, data+"- name: another\n  context: {cluster: cluster, user: operator}\n")
 
-	a := app{home: env.home, store: env.store}
-	ui, err := newTerminalUI(a)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sim := tcell.NewSimulationScreen("UTF-8")
-	ui.screen.SetScreen(sim)
-	sim.SetSize(120, 34)
-	finished := make(chan error, 1)
-	go func() { finished <- ui.screen.Run() }()
-	stopped := false
-	t.Cleanup(func() {
-		if !stopped {
-			ui.screen.Stop()
-			<-finished
-		}
-	})
-	d := uiDriver{t, ui, sim}
+	d, quit := startTestUI(t, app{home: env.home, store: env.store, lang: english})
 	d.expect("KSwitch", "Actions", "Selected context", "bootstrap")
 
 	// Open Import with the sidebar, choose a source, and move and toggle
@@ -200,16 +216,10 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.expect("Done.", "1/1 contexts")
 	d.press(tcell.KeyEscape)
 
-	ui.screen.QueueUpdate(func() { sim.SetSize(55, 18) })
+	d.ui.screen.QueueUpdate(func() { d.screen.SetSize(55, 18) })
 	d.post(tcell.NewEventResize(55, 18))
 	d.expect("KSwitch", "Selected context", "bootstrap")
-	if err := sim.PostEvent(tcell.NewEventKey(tcell.KeyRune, 'q', tcell.ModNone)); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-finished; err != nil {
-		t.Fatal(err)
-	}
-	stopped = true
+	quit()
 
 	original := invoke(t, "", "ls")
 	if strings.Contains(original, "Renamed") || !strings.Contains(original, "bootstrap") {
@@ -226,4 +236,44 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 		}
 	}
 	t.Fatal("restored catalog did not contain the TUI edit and probe")
+}
+
+func TestChineseTUILocalizesWorkflowAndPreservesData(t *testing.T) {
+	env := isolate(t)
+	t.Setenv("KSWITCH_LANG", "")
+	lang, err := tuiLanguage("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(env.home, "Backup.yaml")
+	put(t, source, config("https://demo.example.invalid", "test-chinese"))
+	d, quit := startTestUI(t, app{home: env.home, store: env.store, lang: lang})
+	d.expect("Kubernetes 配置库", "环境列表", "配置库为空")
+	d.typeText("a")
+	d.expect("导入来源", "本地 kubeconfig 文件", "SSH 主机")
+	d.press(tcell.KeyEnter)
+	d.expect("本地 kubeconfig 路径")
+	d.typeText(source)
+	d.press(tcell.KeyEnter)
+	d.expect("管理信息", "名称", "描述")
+	d.press(tcell.KeyTab)
+	d.typeText("研发")
+	d.press(tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
+	d.expect("导入预览", "新增: Backup", "写入预览中的变更", "取消")
+	d.press(tcell.KeyDown, tcell.KeyEnter)
+	d.expect("已保存 1 个条目", "研发", "未探测")
+	d.press(tcell.KeyEscape)
+	d.typeText("s")
+	d.expect("按探测状态筛选", "全部状态", "未探测", "认证失败")
+	d.press(tcell.KeyDown, tcell.KeyEnter)
+	d.expect("1/1 个环境", "探测：未探测", "Backup")
+	d.press(tcell.KeyEnter)
+	d.expect("环境详情", "集群引用：cluster", "本地文件")
+	d.press(tcell.KeyEscape)
+	quit()
+
+	if got := invoke(t, "", "ls", "--status", "not probed"); !strings.Contains(got, "Backup") ||
+		!strings.Contains(got, "研发") || !strings.Contains(got, "not probed") {
+		t.Fatalf("localized UI altered stored data or CLI formatting:\n%s", got)
+	}
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kswitch/internal/kube"
 	"github.com/rivo/tview"
 	"golang.org/x/term"
 )
@@ -33,7 +34,7 @@ type terminalUI struct {
 func (a app) tui() error {
 	output, ok := a.out.(*os.File)
 	if !a.terminal || !ok || !term.IsTerminal(int(output.Fd())) {
-		return errors.New("tui requires an interactive terminal")
+		return errors.New(a.lang.text("tui requires an interactive terminal"))
 	}
 	ui, err := newTerminalUI(a)
 	if err != nil {
@@ -50,7 +51,7 @@ func newTerminalUI(a app) (*terminalUI, error) {
 	u.renderKeys()
 
 	u.sidebar = tview.NewList().ShowSecondaryText(false).SetHighlightFullLine(true).SetSelectedStyle(tuiSelection)
-	u.sidebar.SetBorder(true).SetTitle(" Actions ")
+	u.sidebar.SetBorder(true).SetTitle(" " + u.backend.lang.text("Actions") + " ")
 	for _, item := range []struct {
 		title string
 		key   rune
@@ -65,15 +66,15 @@ func newTerminalUI(a app) (*terminalUI, error) {
 		{"Help", '?', u.help},
 		{"Quit", 'q', u.screen.Stop},
 	} {
-		u.sidebar.AddItem(item.title, "", item.key, item.run)
+		u.sidebar.AddItem(u.backend.lang.text(item.title), "", item.key, item.run)
 	}
 
 	u.table = tview.NewTable().SetFixed(1, 0).SetSelectable(true, false).SetSelectedStyle(tuiSelection)
-	u.table.SetBorder(true).SetTitle(" Contexts ")
+	u.table.SetBorder(true).SetTitle(" " + u.backend.lang.text("Contexts") + " ")
 	u.table.SetSelectionChangedFunc(func(_, _ int) { u.renderDetails() })
 	u.table.SetSelectedFunc(func(_, _ int) { u.inspect() })
 	u.details = tview.NewTextView().SetScrollable(true).SetWrap(true).SetWordWrap(true)
-	u.details.SetBorder(true).SetTitle(" Selected context ").SetBorderPadding(0, 0, 1, 1)
+	u.details.SetBorder(true).SetTitle(" "+u.backend.lang.text("Selected context")+" ").SetBorderPadding(0, 0, 1, 1)
 
 	catalog := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(u.filter, 1, 0, false).
@@ -113,10 +114,10 @@ func newTerminalUI(a app) (*terminalUI, error) {
 
 func (u *terminalUI) renderKeys() {
 	if u.compact {
-		u.keys.SetText(" ↑↓ Move  Enter Details  / Search  a Import  ? Help")
+		u.keys.SetText(u.backend.lang.text(" ↑↓ Move  Enter Details  / Search  a Import  ? Help"))
 		return
 	}
-	u.keys.SetText(tuiKeys)
+	u.keys.SetText(u.backend.lang.text(tuiKeys))
 }
 
 func tuiBorder(focused bool) tcell.Color {
@@ -133,14 +134,14 @@ func (u *terminalUI) reload() error {
 	}
 	u.rows = rows
 	u.global = resolvedPath(u.backend.defaultPath())
-	label := "unmanaged or unset"
+	label := u.backend.lang.text("unmanaged or unset")
 	for _, item := range rows {
 		if u.global == u.backend.store.Path(item.ID) {
 			label = item.Name
 			break
 		}
 	}
-	u.header.SetText(fmt.Sprintf(" KSwitch  /  Context library     Global default: %s", display(label)))
+	u.header.SetText(fmt.Sprintf(u.backend.lang.text(" KSwitch  /  Context library     Global default: %s"), display(label)))
 	u.renderRows()
 	return nil
 }
@@ -156,8 +157,8 @@ func (u *terminalUI) selected() (row, bool) {
 func (u *terminalUI) renderRows() {
 	previous, _ := u.selected()
 	u.visible = filterRows(u.rows, u.query, u.group, u.probeStatus)
-	u.filter.SetText(fmt.Sprintf(" %d/%d contexts   Search: %s   Group: %s   Probe: %s",
-		len(u.visible), len(u.rows), display(orDash(u.query)), display(orDash(u.group)), display(orDash(u.probeStatus))))
+	u.filter.SetText(fmt.Sprintf(u.backend.lang.text(" %d/%d contexts   Search: %s   Group: %s   Probe: %s"),
+		len(u.visible), len(u.rows), display(orDash(u.query)), display(orDash(u.group)), orDash(u.backend.lang.text(u.probeStatus))))
 	u.table.Clear().SetOffset(0, 0)
 	labels := []string{"", "Name", "Group", "Probe", "API Server"}
 	widths := []int{1, 27, 14, 22, 48}
@@ -167,7 +168,7 @@ func (u *terminalUI) renderRows() {
 		widths[1], widths[2], widths[3] = 21, 11, 17
 	}
 	for col, label := range labels[:columns] {
-		u.table.SetCell(0, col, tview.NewTableCell(label).SetSelectable(false).SetTextColor(tuiAccent).SetMaxWidth(widths[col]))
+		u.table.SetCell(0, col, tview.NewTableCell(u.backend.lang.text(label)).SetSelectable(false).SetTextColor(tuiAccent).SetMaxWidth(widths[col]))
 	}
 	cursor := 0
 	if len(u.visible) > 0 {
@@ -178,7 +179,7 @@ func (u *terminalUI) renderRows() {
 		if u.global == u.backend.store.Path(item.ID) {
 			mark = "*"
 		}
-		values := []string{mark, item.Name, orDash(item.Group), status(item), orDash(item.Server)}
+		values := []string{mark, item.Name, orDash(item.Group), u.backend.lang.text(status(item)), orDash(item.Server)}
 		for col, value := range values[:columns] {
 			cell := tview.NewTableCell(tview.Escape(display(value))).SetMaxWidth(widths[col])
 			if col == columns-1 {
@@ -208,16 +209,16 @@ func (u *terminalUI) renderDetails() {
 		if len(u.rows) == 0 {
 			hint = "The library is empty. Press a or choose Import to add kubeconfigs."
 		}
-		u.details.SetText(hint)
+		u.details.SetText(u.backend.lang.text(hint))
 		return
 	}
-	u.details.SetText(contextSummary(item)).ScrollToBeginning()
+	u.details.SetText(contextSummary(u.backend.lang, item)).ScrollToBeginning()
 }
 
-func contextSummary(item row) string {
-	return fmt.Sprintf("%s  ·  ID %s\nContext: %s  ·  User: %s  ·  Namespace: %s\nAPI: %s\nVersion: %s  ·  Probe: %s\nGroup: %s  ·  Tags: %s",
+func contextSummary(lang language, item row) string {
+	return fmt.Sprintf(lang.text("%s  ·  ID %s\nContext: %s  ·  User: %s  ·  Namespace: %s\nAPI: %s\nVersion: %s  ·  Probe: %s\nGroup: %s  ·  Tags: %s"),
 		display(item.Name), item.ID, display(item.Entry.Context), display(orDash(item.User)), display(orDash(item.Namespace)),
-		display(orDash(item.Server)), display(orDash(item.Probe.Version)), display(status(item)),
+		display(orDash(item.Server)), display(orDash(item.Probe.Version)), lang.text(status(item)),
 		display(orDash(item.Group)), display(orDash(strings.Join(item.Tags, ", "))))
 }
 
@@ -262,7 +263,7 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 		case 'g':
 			u.setFilter("Filter by exact group", &u.group)
 		case 's':
-			u.setFilter("Filter by exact probe status", &u.probeStatus)
+			u.selectProbeStatus()
 		case 'x':
 			u.query, u.group, u.probeStatus = "", "", ""
 			u.renderRows()
@@ -295,9 +296,24 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 }
 
 func (u *terminalUI) setFilter(label string, value *string) {
-	u.input(label+" (empty clears the filter)", *value, func(text string, err error) {
+	u.input(u.backend.lang.text(label)+u.backend.lang.text(" (empty clears the filter)"), *value, func(text string, err error) {
 		if err == nil {
 			*value = text
+			u.renderRows()
+		}
+	})
+}
+
+func (u *terminalUI) selectProbeStatus() {
+	statuses := []string{"", "not probed", kube.Available, kube.Authentication, kube.Forbidden, kube.TLSError,
+		kube.Network, kube.Timeout, kube.Invalid, kube.ExternalAuth, kube.Unverified}
+	labels := []string{u.backend.lang.text("All probe statuses")}
+	for _, status := range statuses[1:] {
+		labels = append(labels, u.backend.lang.text(status))
+	}
+	u.pickDialog("Filter by exact probe status", labels, func(index int, err error) {
+		if err == nil {
+			u.probeStatus = statuses[index]
 			u.renderRows()
 		}
 	})
@@ -309,7 +325,7 @@ func (u *terminalUI) inspect() {
 		return
 	}
 	var details strings.Builder
-	fmt.Fprintln(&details, contextSummary(item))
+	fmt.Fprintln(&details, contextSummary(u.backend.lang, item))
 	fmt.Fprintln(&details)
 	u.backend.writeDetails(&details, item)
 	u.message("Context details", details.String())
@@ -333,17 +349,17 @@ func (u *terminalUI) refreshSource() {
 	case "ssh":
 		u.runCommand("Refresh source", "import", "--refresh", "--context", item.Entry.Context, "--ssh", source.Locator, "--remote-path", source.Path)
 	default:
-		u.message("Refresh source", "This entry has no supported import source.")
+		u.message("Refresh source", u.backend.lang.text("This entry has no supported import source."))
 	}
 }
 
 func (u *terminalUI) restore() {
 	u.run("Restore", func(a app) error {
-		path, err := a.console.ask("Backup input path")
+		path, err := a.console.ask(a.lang.text("Backup input path"))
 		if err != nil || path == "" {
 			return cancelledIfEmpty(err)
 		}
-		root, err := a.console.ask("Destination library (empty uses this library)")
+		root, err := a.console.ask(a.lang.text("Destination library (empty uses this library)"))
 		if err != nil {
 			return err
 		}
@@ -353,7 +369,7 @@ func (u *terminalUI) restore() {
 
 func (u *terminalUI) backup() {
 	u.run("Backup", func(a app) error {
-		path, err := a.console.ask("Backup output path")
+		path, err := a.console.ask(a.lang.text("Backup output path"))
 		if err != nil || path == "" {
 			return cancelledIfEmpty(err)
 		}
@@ -372,8 +388,7 @@ func (u *terminalUI) runCommand(title string, args ...string) {
 	u.run(title, func(a app) error { return a.dispatch(args) })
 }
 
-func (u *terminalUI) help() {
-	u.message("Keyboard shortcuts", `Tab or ←/→  Move focus between actions and catalog
+const tuiHelp = `Tab or ←/→  Move focus between actions and catalog
 ↑/↓, PgUp/PgDn  Move or scroll
 Enter  Open details or activate the selected action
 /  Search       g  Filter group       s  Filter probe status       x  Clear filters
@@ -382,5 +397,8 @@ e  Edit         u  Switch global      d  Delete
 p  Probe        P  Probe all          b  Backup                   r  Restore
 ?  Help         q  Quit              Esc  Close or cancel a dialog
 
-The * marker shows the global default. Use kswitch -e from zsh to switch only that shell.`)
+The * marker shows the global default. Use kswitch -e from zsh to switch only that shell.`
+
+func (u *terminalUI) help() {
+	u.message("Keyboard shortcuts", u.backend.lang.text(tuiHelp))
 }

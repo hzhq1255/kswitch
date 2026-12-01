@@ -26,7 +26,7 @@ func (p centeredDialog) Draw(screen tcell.Screen) {
 
 func (u *terminalUI) dialog(title string, content tview.Primitive, height int, key func(*tcell.EventKey) *tcell.EventKey) {
 	frame := tview.NewFlex().AddItem(content, 0, 1, true)
-	frame.SetBorder(true).SetTitle(" " + tview.Escape(display(title)) + " ").SetBorderColor(tuiAccent)
+	frame.SetBorder(true).SetTitle(" " + tview.Escape(display(u.backend.lang.text(title))) + " ").SetBorderColor(tuiAccent)
 	frame.SetBorderPadding(0, 0, 1, 1)
 	u.dialogKey = key
 	u.pages.AddPage("dialog", centeredDialog{frame, 86, height}, true, true)
@@ -43,7 +43,7 @@ func (u *terminalUI) message(title, text string) {
 	body := tview.NewTextView().SetScrollable(true).SetWrap(true).SetWordWrap(true).SetText(text)
 	layout := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(body, 0, 1, true).
-		AddItem(tview.NewTextView().SetTextColor(tuiAccent).SetText(" ↑↓ / PgUp PgDn Scroll    Enter / Esc Close"), 1, 0, false)
+		AddItem(tview.NewTextView().SetTextColor(tuiAccent).SetText(u.backend.lang.text(" ↑↓ / PgUp PgDn Scroll    Enter / Esc Close")), 1, 0, false)
 	u.dialog(title, layout, 18, func(event *tcell.EventKey) *tcell.EventKey {
 		switch event.Key() {
 		case tcell.KeyEscape, tcell.KeyEnter:
@@ -60,7 +60,7 @@ func (u *terminalUI) input(label, initial string, done func(string, error)) {
 	layout := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(tview.NewTextView().SetText(label).SetWrap(true), 2, 0, false).
 		AddItem(field, 1, 0, true).
-		AddItem(tview.NewTextView().SetTextColor(tuiAccent).SetText(" Enter Continue    Esc Cancel"), 1, 0, false)
+		AddItem(tview.NewTextView().SetTextColor(tuiAccent).SetText(u.backend.lang.text(" Enter Continue    Esc Cancel")), 1, 0, false)
 	u.dialog("Input", layout, 7, func(event *tcell.EventKey) *tcell.EventKey {
 		switch event.Key() {
 		case tcell.KeyEscape:
@@ -83,12 +83,12 @@ func (u *terminalUI) confirmDialog(title, text, question string, done func(bool,
 		u.closeDialog()
 		done(accepted, nil)
 	}
-	choices.AddItem("Cancel", "", 'n', func() { finish(false) })
-	choices.AddItem(strings.TrimSuffix(question, "?"), "", 'y', func() { finish(true) })
+	choices.AddItem(u.backend.lang.text("Cancel"), "", 'n', func() { finish(false) })
+	choices.AddItem(strings.TrimRight(question, "?？"), "", 'y', func() { finish(true) })
 	layout := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(body, 0, 1, false).
 		AddItem(choices, 2, 0, true).
-		AddItem(tview.NewTextView().SetTextColor(tuiAccent).SetText(" ↑↓ Choose    PgUp/PgDn Review    Enter Select    Esc Cancel"), 1, 0, false)
+		AddItem(tview.NewTextView().SetTextColor(tuiAccent).SetText(u.backend.lang.text(" ↑↓ Choose    PgUp/PgDn Review    Enter Select    Esc Cancel")), 1, 0, false)
 	u.dialog(title, layout, 18, func(event *tcell.EventKey) *tcell.EventKey {
 		switch event.Key() {
 		case tcell.KeyEscape:
@@ -112,7 +112,7 @@ func (u *terminalUI) pickDialog(title string, labels []string, done func(int, er
 	}
 	layout := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(choices, 0, 1, true).
-		AddItem(tview.NewTextView().SetTextColor(tuiAccent).SetText(" ↑↓ Choose    Enter Continue    Esc Cancel"), 1, 0, false)
+		AddItem(tview.NewTextView().SetTextColor(tuiAccent).SetText(u.backend.lang.text(" ↑↓ Choose    Enter Continue    Esc Cancel")), 1, 0, false)
 	u.dialog(title, layout, len(labels)+3, func(event *tcell.EventKey) *tcell.EventKey {
 		if event.Key() == tcell.KeyEscape {
 			u.closeDialog()
@@ -145,7 +145,7 @@ func (u *terminalUI) contextDialog(source string, options []contextOption, done 
 		}
 	}
 	drawChecks()
-	hint := tview.NewTextView().SetTextColor(tuiAccent).SetText(" ↑↓ Move    Space Toggle    a Select all    Enter Continue    Esc Cancel")
+	hint := tview.NewTextView().SetTextColor(tuiAccent).SetText(u.backend.lang.text(" ↑↓ Move    Space Toggle    a Select all    Enter Continue    Esc Cancel"))
 	layout := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(tview.NewTextView().SetWrap(false).SetText(display(source)), 1, 0, false).
 		AddItem(table, 0, 1, true).
@@ -164,7 +164,7 @@ func (u *terminalUI) contextDialog(source string, options []contextOption, done 
 				}
 			}
 			if len(names) == 0 {
-				hint.SetText(" Select at least one context with Space, or Esc to cancel.")
+				hint.SetText(u.backend.lang.text(" Select at least one context with Space, or Esc to cancel."))
 			} else {
 				u.closeDialog()
 				done(names, nil)
@@ -190,9 +190,10 @@ func (u *terminalUI) contextDialog(source string, options []contextOption, done 
 }
 
 func (u *terminalUI) metadataDialog(entry library.Entry, groups, tags []string, done func(library.Entry, error)) {
+	tr := u.backend.lang.text
 	form := tview.NewForm().SetFieldBackgroundColor(tcell.ColorDarkSlateGray)
 	input := func(label, value string) *tview.InputField {
-		field := tview.NewInputField().SetLabel(label).SetText(display(value))
+		field := tview.NewInputField().SetLabel(tr(label)).SetText(display(value))
 		form.AddFormItem(field)
 		return field
 	}
@@ -203,16 +204,16 @@ func (u *terminalUI) metadataDialog(entry library.Entry, groups, tags []string, 
 	addSuggestions(group, groups, false)
 	addSuggestions(tagField, tags, true)
 	hint := tview.NewTextView().SetTextColor(tuiAccent).SetWrap(false).
-		SetText(" Tab / Shift-Tab Move    Enter Activate    Esc Cancel")
+		SetText(tr(" Tab / Shift-Tab Move    Enter Activate    Esc Cancel"))
 	cancel := func() {
 		u.closeDialog()
 		done(entry, errCancelled)
 	}
 	form.SetCancelFunc(cancel)
-	form.AddButton("Continue", func() {
+	form.AddButton(tr("Continue"), func() {
 		entry.Name = strings.TrimSpace(name.GetText())
 		if err := checkName(entry.Name); err != nil {
-			hint.SetText(" A name is required. Tab back to Name to edit.")
+			hint.SetText(tr(" A name is required. Tab back to Name to edit."))
 			return
 		}
 		entry.Group = strings.TrimSpace(group.GetText())
@@ -220,11 +221,11 @@ func (u *terminalUI) metadataDialog(entry library.Entry, groups, tags []string, 
 		entry.Description = strings.TrimSpace(description.GetText())
 		u.closeDialog()
 		done(entry, nil)
-	}).AddButton("Cancel", cancel)
+	}).AddButton(tr("Cancel"), cancel)
 	layout := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(form, 0, 1, true).
 		AddItem(hint, 1, 0, false)
-	u.dialog("Management info · "+entry.Context, layout, 15, func(event *tcell.EventKey) *tcell.EventKey {
+	u.dialog(fmt.Sprintf(tr("Management info · %s"), entry.Context), layout, 15, func(event *tcell.EventKey) *tcell.EventKey {
 		return event
 	})
 }
@@ -269,7 +270,7 @@ func interact[T any](u *terminalUI, show func(func(T, error))) (T, error) {
 
 func (u *terminalUI) run(title string, operation func(app) error) {
 	u.busy = true
-	u.keys.SetText(" " + title + " …")
+	u.keys.SetText(" " + u.backend.lang.text(title) + " …")
 	go func() {
 		var output bytes.Buffer
 		a := u.backend
@@ -324,10 +325,10 @@ func (u *terminalUI) run(title string, operation func(app) error) {
 				err = errors.Join(err, reloadErr)
 			}
 			if err != nil {
-				text += fmt.Sprintf("\n\n%s", display(err.Error()))
+				text += fmt.Sprintf("\n\n%s", display(a.lang.text(err.Error())))
 			}
 			if text == "" {
-				text = "Done."
+				text = a.lang.text("Done.")
 			}
 			u.message(title, strings.TrimSpace(text))
 		})

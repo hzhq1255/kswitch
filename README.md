@@ -33,7 +33,10 @@ kswitch ls --group dev west           # 按分组过滤，再搜索名称、分�
 kswitch show dev
 kswitch edit dev
 kswitch tui                           # 打开全屏终端管理界面
+kswitch tui --lang en                 # 本次使用英文界面
 ```
+
+TUI 默认使用简体中文。可用 `--lang zh-CN|en|auto` 选择本次语言，也可以在 shell 里设置 `KSWITCH_LANG`；命令行参数优先。`auto` 按 `LC_ALL`、`LC_MESSAGES`、`LANG` 中第一个非空值选择。CLI 命令、选项和输出格式不随 TUI 语言变化。
 
 在 `kswitch tui` 中，用 `Tab` 或 `←` / `→` 在左侧操作栏和右侧目录之间切换；`↑` / `↓` 移动，`Enter` 打开详情或执行选中的操作。`/` 搜索，`g` 按分组筛选，`s` 按探测状态筛选，`x` 清除筛选。对选中条目按 `e` 编辑、`p` 探测、`u` 切换全局默认、`d` 删除。`a` 导入，`b` 备份，`r` 恢复，`?` 看快捷键，`q` 退出。
 

@@ -57,7 +57,7 @@ func (a app) probe(args []string) error {
 	for _, item := range targets {
 		result, err := a.probeManaged(item.ID, *timeout)
 		if err != nil {
-			fmt.Fprintf(a.out, "%s (%s): %s\n", display(item.Name), item.ID, display(err.Error()))
+			fmt.Fprintf(a.out, "%s (%s): %s\n", display(item.Name), item.ID, display(a.lang.text(err.Error())))
 		} else {
 			a.probeLine(item.Name, item.ID, result)
 		}
@@ -112,7 +112,7 @@ func (a app) probeLine(name, id string, result kube.Result) {
 	}
 	version := result.Version
 	if version == "" {
-		version = "not obtained"
+		version = a.lang.text("not obtained")
 	}
-	fmt.Fprintf(a.out, ": %s | K8s version: %s\n", result.Status, version)
+	fmt.Fprintf(a.out, a.lang.text(": %s | K8s version: %s\n"), a.lang.text(result.Status), version)
 }

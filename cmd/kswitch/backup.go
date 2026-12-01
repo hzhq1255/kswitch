@@ -18,7 +18,7 @@ func (a app) backup(path string) error {
 	if err := backup.Create(a.store, path); err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "Backup saved: %s\n", display(path))
+	fmt.Fprintf(a.out, a.lang.text("Backup saved: %s\n"), display(path))
 	return nil
 }
 
@@ -44,15 +44,16 @@ func (a app) restore(args []string) error {
 		}
 	}
 	if err := backup.Restore(store, path, func(preview backup.Preview) error {
-		fmt.Fprintf(a.console.out, "Restore preview\nEntries: %d\nTarget: %s\n", preview.Count, display(store.Root))
+		tr := a.lang.text
+		fmt.Fprintf(a.console.out, tr("Restore preview\nEntries: %d\nTarget: %s\n"), preview.Count, display(store.Root))
 		for _, dependency := range slices.SortedFunc(maps.Keys(preview.Dependencies), cmp.Compare[string]) {
-			fmt.Fprintf(a.console.out, "%s: %d\n", dependency, preview.Dependencies[dependency])
+			fmt.Fprintf(a.console.out, "%s: %d\n", tr(dependency), preview.Dependencies[dependency])
 		}
-		fmt.Fprintln(a.console.out, "Probe results are historical. Global default and KUBECONFIG will not change.")
-		return a.console.confirm("Restore to this empty library?")
+		fmt.Fprintln(a.console.out, tr("Probe results are historical. Global default and KUBECONFIG will not change."))
+		return a.console.confirm(tr("Restore to this empty library?"))
 	}); err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "Restored library: %s\n", display(store.Root))
+	fmt.Fprintf(a.out, a.lang.text("Restored library: %s\n"), display(store.Root))
 	return nil
 }

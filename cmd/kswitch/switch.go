@@ -55,7 +55,7 @@ func (a app) use(args []string) error {
 			if err := replaceDefault(a.defaultPath(), target); err != nil {
 				return err
 			}
-			fmt.Fprintf(a.out, "Global default: %s (%s)\n", display(entry.Name), entry.ID)
+			fmt.Fprintf(a.out, a.lang.text("Global default: %s (%s)\n"), display(entry.Name), entry.ID)
 			return nil
 		})
 	}
@@ -235,7 +235,8 @@ func (a app) current(prompt bool) error {
 		fmt.Fprintf(a.out, "%s\n%s\n%s\n", display(name), display(details.Context), display(details.Namespace))
 		return nil
 	}
-	fmt.Fprintf(a.out, "Context: %s\nAPI Server: %s\nUser: %s\nNamespace: %s\n",
+	tr := a.lang.text
+	fmt.Fprintf(a.out, tr("Context: %s\nAPI Server: %s\nUser: %s\nNamespace: %s\n"),
 		display(details.Context), display(details.Server), display(details.User), display(details.Namespace))
 	var sources []string
 	for _, source := range active.Sources {
@@ -243,13 +244,13 @@ func (a app) current(prompt bool) error {
 			sources = append(sources, display(source))
 		}
 	}
-	fmt.Fprintf(a.out, "Config sources (precedence order): %s\nEffective context from: %s\nCluster from: %s\n",
+	fmt.Fprintf(a.out, tr("Config sources (precedence order): %s\nEffective context from: %s\nCluster from: %s\n"),
 		strings.Join(sources, " : "), display(active.Origins[0]), display(active.Origins[1]))
 	if len(active.Origins) > 2 {
-		fmt.Fprintf(a.out, "User from: %s\n", display(active.Origins[2]))
+		fmt.Fprintf(a.out, tr("User from: %s\n"), display(active.Origins[2]))
 	}
 	if item != nil {
-		fmt.Fprintf(a.out, "Managed: %s (%s)\n", display(name), item.ID)
+		fmt.Fprintf(a.out, tr("Managed: %s (%s)\n"), display(name), item.ID)
 	}
 	return nil
 }

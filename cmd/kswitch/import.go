@@ -85,6 +85,7 @@ func flags(command string) *flag.FlagSet {
 }
 
 func (a app) importCommand(args []string) error {
+	tr := a.lang.text
 	fs := flags("import")
 	refresh := fs.Bool("refresh", false, "")
 	legacy := fs.Bool("legacy", false, "")
@@ -156,12 +157,12 @@ func (a app) importCommand(args []string) error {
 	for _, source := range sources {
 		data, err := source.read("")
 		if err != nil {
-			invalid = append(invalid, source.label()+": "+err.Error())
+			invalid = append(invalid, source.label()+": "+tr(err.Error()))
 			continue
 		}
 		config, err := kube.Parse(data)
 		if err != nil {
-			invalid = append(invalid, source.label()+": "+err.Error())
+			invalid = append(invalid, source.label()+": "+tr(err.Error()))
 			continue
 		}
 		contexts := kube.Contexts(config)
@@ -179,7 +180,7 @@ func (a app) importCommand(args []string) error {
 				detail, err := kube.Describe(config, context)
 				option := contextOption{name: context, current: context == config.CurrentContext}
 				if err != nil {
-					option.detail = "invalid: " + err.Error()
+					option.detail = tr("invalid:") + " " + tr(err.Error())
 				} else {
 					option.detail = strings.Join([]string{detail.User, detail.Server, detail.Namespace}, " | ")
 				}
@@ -193,7 +194,7 @@ func (a app) importCommand(args []string) error {
 		for _, context := range contexts {
 			data, detail, err := kube.Single(config, context, source.read, source.resolve)
 			if err != nil {
-				invalid = append(invalid, fmt.Sprintf("%s [%s]: %s", source.label(), context, err))
+				invalid = append(invalid, fmt.Sprintf("%s [%s]: %s", source.label(), context, tr(err.Error())))
 				continue
 			}
 			defaultName := source.suggested
@@ -221,7 +222,7 @@ func (a app) importCommand(args []string) error {
 	if !*noEdit {
 		for i := range candidates {
 			if decisions[i].action == "add" {
-				fmt.Fprintf(a.console.out, "\nManagement info for %s\n", display(candidates[i].entry.Context))
+				fmt.Fprintf(a.console.out, tr("\nManagement info for %s\n"), display(candidates[i].entry.Context))
 				if err := a.form(&candidates[i].entry, entries); err != nil {
 					return err
 				}
@@ -229,19 +230,23 @@ func (a app) importCommand(args []string) error {
 			}
 		}
 	}
-	fmt.Fprintln(a.console.out, "\nImport preview")
+	fmt.Fprintln(a.console.out, "\n"+tr("Import preview"))
 	for _, problem := range invalid {
-		fmt.Fprintln(a.console.out, "invalid:", display(problem))
+		fmt.Fprintln(a.console.out, tr("invalid:"), display(problem))
 	}
 	writes := 0
 	for i, item := range candidates {
 		decision := decisions[i]
-		fmt.Fprintf(a.console.out, "%s: %s [%s] | %s | %s", decision.action, display(item.entry.Name), display(item.entry.Context), display(item.details.Server), display(decision.text))
+		reason := tr(decision.text)
+		if decision.id != "" {
+			reason += " " + decision.id
+		}
+		fmt.Fprintf(a.console.out, "%s: %s [%s] | %s | %s", tr(decision.action), display(item.entry.Name), display(item.entry.Context), display(item.details.Server), reason)
 		if decision.action == "add" && slices.ContainsFunc(rows, func(row row) bool { return row.Server == item.details.Server }) {
-			fmt.Fprint(a.console.out, " | API Server also used by an existing entry")
+			fmt.Fprint(a.console.out, " | "+tr("API Server also used by an existing entry"))
 		}
 		if len(item.details.Dependencies) > 0 {
-			fmt.Fprintf(a.console.out, " | dependencies: %s", strings.Join(item.details.Dependencies, ", "))
+			fmt.Fprintf(a.console.out, tr(" | dependencies: %s"), a.lang.dependencies(item.details.Dependencies))
 		}
 		fmt.Fprintln(a.console.out)
 		if decision.action == "add" || decision.action == "refresh" {
@@ -252,10 +257,10 @@ func (a app) importCommand(args []string) error {
 		if len(invalid) > 0 {
 			return errors.New("no valid changes to import")
 		}
-		fmt.Fprintln(a.console.out, "No changes to write.")
+		fmt.Fprintln(a.console.out, tr("No changes to write."))
 		return nil
 	}
-	if err := a.console.confirm("Write the previewed changes?"); err != nil {
+	if err := a.console.confirm(tr("Write the previewed changes?")); err != nil {
 		return err
 	}
 	return a.store.With(func(tx *library.Session) error {
@@ -292,7 +297,7 @@ func (a app) importCommand(args []string) error {
 		if err := tx.Apply(changes); err != nil {
 			return err
 		}
-		fmt.Fprintf(a.console.out, "Saved %d entries.\n", len(changes))
+		fmt.Fprintf(a.console.out, tr("Saved %d entries.\n"), len(changes))
 		return nil
 	})
 }
@@ -353,17 +358,17 @@ func planImport(items []candidate, entries []library.Entry, refresh bool) []impo
 				decision := importDecision{id: e.ID, previous: e.Digest}
 				switch {
 				case e.Digest == item.entry.Digest && !refresh:
-					decision.action, decision.text = "skip", "identical to "+e.ID
+					decision.action, decision.text = "skip", "identical to"
 				case refresh:
-					decision.action, decision.text = "refresh", "keep ID and management info: "+e.ID
+					decision.action, decision.text = "refresh", "keep ID and management info:"
 				default:
-					decision.action, decision.text = "unchanged", "source changed; use --refresh for "+e.ID
+					decision.action, decision.text = "unchanged", "source changed; use --refresh for"
 				}
 				result[i] = decision
 				break
 			}
 			if e.Digest == item.entry.Digest {
-				result[i] = importDecision{action: "skip", id: e.ID, previous: e.Digest, text: "identical to " + e.ID}
+				result[i] = importDecision{action: "skip", id: e.ID, previous: e.Digest, text: "identical to"}
 			}
 		}
 		if result[i].action == "add" {
