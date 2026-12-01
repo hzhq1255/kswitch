@@ -1,15 +1,8 @@
 # The binary handles all operations. Only this function changes the caller's environment.
 function kswitch() {
-    local target message wrapper=1
-    local -a action=("$@")
-    if [[ ${action[1]-} == --lang && ${#action} -ge 2 ]]; then
-        action=("${action[@]:2}")
-    elif [[ ${action[1]-} == --lang=* ]]; then
-        action=("${action[@]:1}")
-    fi
-    if [[ ${action[1]-} == -e || ${action[1]-} == --env || ( ${action[1]-} == use && ( ${action[2]-} == -e || ${action[2]-} == --env ) ) ]]; then
-        [[ -t 1 ]] && wrapper=tty
-        target=$(_KSWITCH_ZSH_WRAPPER=$wrapper command kswitch "$@") || return $?
+    local target message
+    if [[ ${1-} == -e || ${1-} == --env || ( ${1-} == use && ( ${2-} == -e || ${2-} == --env ) ) ]]; then
+        target=$(_KSWITCH_ZSH_WRAPPER=1 command kswitch "$@") || return $?
         if [[ $target == "KSWITCH-ENV "*$'\n'* ]]; then
             message=${target%%$'\n'*}
             message=${message#KSWITCH-ENV }
@@ -50,42 +43,27 @@ function _get_current_kswtich_cluster_function() {
 
 function _kswitch_complete() {
     local -a commands candidates
-    local command_index=2
-    commands=(use current ls show edit import probe rm backup restore tui help -e --env --lang)
-    if [[ "${words[CURRENT-1]}" == --lang ]]; then
-        compadd -- zh-CN en auto
-        return
-    fi
+    commands=(use current ls show edit import probe rm backup restore tui help -e --env)
     case "${words[2]}" in
-        --lang) command_index=4 ;;
-        --lang=*) command_index=3 ;;
-    esac
-    case "${words[command_index]}" in
         import)
-            if (( CURRENT > command_index )); then
+            if (( CURRENT > 2 )); then
                 compadd -- --legacy --all-contexts --context --name --group --tags --description --no-edit --refresh --ssh --remote-path
                 _files
                 return
             fi
             ;;
         backup|restore)
-            if (( CURRENT > command_index )); then
+            if (( CURRENT > 2 )); then
                 _files
                 return
             fi
             ;;
-        tui)
-            if (( CURRENT > command_index )); then
-                compadd -- --lang
-                return
-            fi
-            ;;
-        current|help)
-            (( CURRENT > command_index )) && return
+        current|tui|help)
+            (( CURRENT > 2 )) && return
             ;;
     esac
-    (( CURRENT == command_index )) && compadd -- "${commands[@]}"
-    if [[ "${words[command_index]}" == use ]]; then
+    (( CURRENT == 2 )) && compadd -- "${commands[@]}"
+    if [[ "${words[2]}" == use ]]; then
         compadd -- -e --env
     fi
     candidates=("${(@f)$(command kswitch __complete 2>/dev/null)}")

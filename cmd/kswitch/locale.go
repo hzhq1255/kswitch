@@ -17,10 +17,7 @@ const (
 )
 
 // "auto" opts into the terminal's locale, using the same precedence as LC_MESSAGES.
-func selectLanguage(setting string, fallback language) (language, error) {
-	if setting == "" {
-		setting = os.Getenv("KSWITCH_LANG")
-	}
+func selectLanguage(setting string) (language, error) {
 	if strings.EqualFold(strings.TrimSpace(setting), "auto") {
 		for _, key := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
 			if value := os.Getenv(key); value != "" {
@@ -33,8 +30,6 @@ func selectLanguage(setting string, fallback language) (language, error) {
 		return english, nil
 	}
 	switch localeBase(setting) {
-	case "":
-		return fallback, nil
 	case "zh":
 		return simplifiedChinese, nil
 	case "en":

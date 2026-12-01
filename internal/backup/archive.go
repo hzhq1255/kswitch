@@ -402,6 +402,17 @@ func emptyTarget(store library.Store, tx *library.Session) (initialized bool, er
 	if err != nil {
 		return false, err
 	}
+	for i, file := range files {
+		if file.Name() == library.SettingsFilename && file.Type().IsRegular() {
+			// Restore the library transactionally in place so the user's
+			// settings survive even when the database has never been created.
+			if len(files) == 1 {
+				return true, nil
+			}
+			files = slices.Delete(files, i, i+1)
+			break
+		}
+	}
 	if len(files) != 2 || files[0].Name() != configs || !files[0].IsDir() || files[1].Name() != database || !files[1].Type().IsRegular() {
 		return false, errors.New("restore target directory contains existing files")
 	}

@@ -240,8 +240,8 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 
 func TestChineseTUILocalizesWorkflowAndPreservesData(t *testing.T) {
 	env := isolate(t)
-	t.Setenv("KSWITCH_LANG", "")
-	lang, err := selectLanguage("", simplifiedChinese)
+	put(t, env.settingsPath, defaultSettings)
+	lang, err := loadLanguage(filepath.Dir(env.settingsPath))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestChineseTUILocalizesWorkflowAndPreservesData(t *testing.T) {
 	quit()
 
 	if got := invoke(t, "", "ls", "--status", "not probed"); !strings.Contains(got, "Backup") ||
-		!strings.Contains(got, "研发") || !strings.Contains(got, "not probed") {
+		!strings.Contains(got, "研发") || !strings.Contains(got, "未探测") {
 		t.Fatalf("localized UI altered stored data or CLI formatting:\n%s", got)
 	}
 }

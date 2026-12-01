@@ -53,6 +53,9 @@ type Session struct {
 	err   error
 }
 
+// SettingsFilename is reserved for preferences stored alongside the default library.
+const SettingsFilename = "config.json"
+
 const (
 	dbName          = "kswitch.db"
 	configDir       = "configs"

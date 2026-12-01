@@ -2,41 +2,38 @@ package main
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestTUILanguageSelection(t *testing.T) {
-	t.Setenv("KSWITCH_LANG", "")
+func TestLanguageSelection(t *testing.T) {
 	t.Setenv("LC_ALL", "")
 	t.Setenv("LC_MESSAGES", "")
 	t.Setenv("LANG", "en_US.UTF-8")
 	assertLanguage := func(setting string, want language) {
 		t.Helper()
-		got, err := selectLanguage(setting, simplifiedChinese)
+		got, err := selectLanguage(setting)
 		if err != nil || got != want {
 			t.Fatalf("selectLanguage(%q) = %v, %v; want %v", setting, got, err, want)
 		}
 	}
 
-	assertLanguage("", simplifiedChinese)
+	assertLanguage("en", english)
 	assertLanguage("auto", english)
 	t.Setenv("LC_MESSAGES", "zh_CN.UTF-8")
 	assertLanguage("auto", simplifiedChinese)
 	t.Setenv("LC_ALL", "en_GB.UTF-8")
 	assertLanguage("auto", english)
-	t.Setenv("KSWITCH_LANG", "en")
-	assertLanguage("", english)
 	assertLanguage("zh-CN", simplifiedChinese)
-	if _, err := selectLanguage("fr", simplifiedChinese); err == nil {
+	if _, err := selectLanguage("fr"); err == nil {
 		t.Fatal("unsupported explicit language should give an error")
 	}
 }
 
 func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
 	env := isolate(t)
-	t.Setenv("KSWITCH_LANG", "")
 	assertOutput := func(out string, values ...string) {
 		t.Helper()
 		for _, value := range values {
@@ -46,8 +43,10 @@ func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
 		}
 	}
 	assertOutput(invoke(t, "", "help"), "Show the effective kubeconfig")
-	assertOutput(invoke(t, "", "--lang=zh-CN", "help"), "查看实际生效的配置")
-	t.Setenv("KSWITCH_LANG", "zh-CN")
+	if err := os.Remove(env.settingsPath); err != nil {
+		t.Fatal(err)
+	}
+	assertOutput(invoke(t, "", "help"), "查看实际生效的配置")
 	source := filepath.Join(env.home, "demo.yaml")
 	put(t, source, config("https://cli.example.invalid", "test-cli")+`- name: secondary
   context: {cluster: cluster, user: operator, namespace: other}
@@ -60,7 +59,7 @@ func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
 	output = invoke(t, "\n生产环境\n研发\n标签\n说明\n是\n", "import", source)
 	assertOutput(output, "名称", "分组", "导入预览", "直接回车取消", "已保存 1 个条目")
 	assertOutput(invoke(t, "", "ls", "--status", "未探测"), "名称", "上次探测", "命名空间", "生产环境", "研发", "未探测")
-	assertOutput(invoke(t, "", "--lang", "en", "ls", "--status", "not probed"), "K8S VERSION (LAST)", "not probed", "生产环境")
+	assertOutput(invoke(t, "", "ls", "--status", "not probed"), "上次探测", "生产环境")
 	item := entries(t, env.store)[0]
 	assertOutput(invoke(t, "", "show", item.ID), "集群引用：cluster", "描述：说明")
 	assertOutput(invoke(t, "", "use", item.ID), "全局默认：生产环境")
@@ -80,4 +79,6 @@ func TestChineseCLIWorkflowLeavesScriptDataUntranslated(t *testing.T) {
 	if _, err := attempt("是\n", "rm", item.ID); err == nil || !strings.Contains(err.Error(), "请先切换再删除") {
 		t.Fatalf("expected localized default guard, got %v", err)
 	}
+	put(t, env.settingsPath, `{"language":"en","futureSetting":true}`)
+	assertOutput(invoke(t, "", "ls"), "K8S VERSION (LAST)", "not probed", "生产环境")
 }

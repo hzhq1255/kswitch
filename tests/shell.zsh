@@ -10,9 +10,12 @@ trap '
     rm -rf -- "$sandbox"
 ' EXIT
 export HOME="$sandbox/home" KSWITCH_HOME="$sandbox/library with spaces"
+export XDG_CONFIG_HOME="$sandbox/english"
 export PATH="${binary:h}:$PATH" KSWITCH_NO_FZF=1
-unset KUBECONFIG KSWITCH_LANG
+unset KUBECONFIG
 mkdir -m 700 "$HOME" "$HOME/.kube"
+mkdir -p -m 700 "$XDG_CONFIG_HOME/kswitch"
+print -r -- '{"language":"en"}' > "$XDG_CONFIG_HOME/kswitch/config.json"
 source "$plugin"
 zsh -fc '
     autoload -Uz compinit
@@ -58,15 +61,17 @@ for name in alpha beta; do
         set -eu
         source "$1"
         if [[ $2 == alpha ]]; then
-            kswitch --lang zh-CN -e "$2" > "$3/switch-$2" || { print error > "$3/ready-$2"; exit 1; }
+            export XDG_CONFIG_HOME="$3/chinese"
+            kswitch -e "$2" > "$3/switch-$2" || { print error > "$3/ready-$2"; exit 1; }
         else
-            kswitch --lang=en use --env "$2" > "$3/switch-$2" || { print error > "$3/ready-$2"; exit 1; }
+            kswitch use --env "$2" > "$3/switch-$2" || { print error > "$3/ready-$2"; exit 1; }
         fi
         target=$KUBECONFIG
         print ready > "$3/ready-$2"
         read -r _ < "$3/go-$2"
         [[ $KUBECONFIG == "$target" && -f "$target" ]]
-        [[ $(kswitch current) == *"Context: context-$2"* ]]
+        result=$(kswitch current)
+        [[ $result == *"Context: context-$2"* || $result == *"上下文：context-$2"* ]]
         _kswitch_prompt
         [[ $KUBE_PS1_CLUSTER == "$2" && $KUBE_PS1_CONTEXT == "context-$2" && $KUBE_PS1_NAMESPACE == "ns-$2" ]]
         if kswitch -e nonexistent; then exit 1; fi

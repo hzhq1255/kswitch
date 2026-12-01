@@ -33,10 +33,17 @@ kswitch ls --group dev west           # 按分组过滤，再搜索名称、分�
 kswitch show dev
 kswitch edit dev
 kswitch tui                           # 打开全屏终端管理界面
-kswitch tui --lang en                 # 本次使用英文界面
 ```
 
-TUI 和直接在终端运行的 CLI 默认使用简体中文。用 `kswitch --lang en ls` 或 `kswitch --lang auto current` 临时选择语言；也可以用 `export KSWITCH_LANG=zh-CN` 设置当前 shell 的默认语言，命令行参数优先。`auto` 按 `LC_ALL`、`LC_MESSAGES`、`LANG` 中第一个非空值选择。CLI 输出到管道或文件且未指定语言时，保留英文；供 zsh 使用的路径、补全和提示符数据始终不翻译。中文版 `ls --status` 接受中文状态或原英文状态，例如 `kswitch ls --status 未探测`。
+首次运行时，KSwitch 会在 `~/.config/kswitch/config.json`（有 `XDG_CONFIG_HOME` 时在其 `kswitch` 子目录）生成默认设置：
+
+```json
+{
+  "language": "zh-CN"
+}
+```
+
+CLI 和 TUI 共用 `language`：`zh-CN` 为简体中文，`en` 为英文，`auto` 按 `LC_ALL`、`LC_MESSAGES`、`LANG` 中第一个非空值选择。编辑文件后，下次运行即生效。`KSWITCH_HOME` 只切换配置库，不影响语言；库的备份和恢复不会更改此设置。供 zsh 使用的路径、补全和提示符数据不翻译。中文版 `ls --status` 接受中文状态或原英文状态，例如 `kswitch ls --status 未探测`。
 
 在 `kswitch tui` 中，用 `Tab` 或 `←` / `→` 在左侧操作栏和右侧目录之间切换；`↑` / `↓` 移动，`Enter` 打开详情或执行选中的操作。`/` 搜索，`g` 按分组筛选，`s` 按探测状态筛选，`x` 清除筛选。对选中条目按 `e` 编辑、`p` 探测、`u` 切换全局默认、`d` 删除。`a` 导入，`b` 备份，`r` 恢复，`?` 看快捷键，`q` 退出。
 

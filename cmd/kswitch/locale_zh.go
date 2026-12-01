@@ -45,7 +45,6 @@ var zhCN = map[string]string{
 
 	usage: `KSwitch 按 Kubernetes 上下文管理 kubeconfig。
 
-  kswitch [--lang zh-CN|en|auto] 命令     指定本次语言
   kswitch [名称|ID]                       搜索并切换全局默认
   kswitch use [-e|--env] [名称|ID]       切换环境；-e 需要 zsh 包装函数
   kswitch current                        查看实际生效的配置
@@ -63,7 +62,9 @@ var zhCN = map[string]string{
   kswitch rm [名称|ID]                    检查引用并确认删除
   kswitch backup 文件                    导出带版本的备份
   kswitch restore [--to 配置库] 文件      校验、预览并恢复到空库
-  kswitch tui [--lang zh-CN|en|auto]      打开全屏管理界面
+  kswitch tui                            打开全屏管理界面
+
+  在 ~/.config/kswitch/config.json 中设置 language：zh-CN、en 或 auto。
 `,
 	"ID\tNAME\tGROUP\tTAGS\tAPI SERVER\tK8S VERSION (LAST)\tPROBE (LAST)\tCONTEXT\tUSER\tNAMESPACE": "ID\t名称\t分组\t标签\tAPI 地址\t上次获取的 K8s 版本\t上次探测\t上下文\t用户引用\t命名空间",
 	"Ambiguous match; choose an ID or number.":                                                      "有多个匹配条目，请选择 ID 或编号。",

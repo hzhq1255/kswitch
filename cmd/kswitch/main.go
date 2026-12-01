@@ -75,19 +75,23 @@ func main() {
 	}
 }
 
-func paths() (home, root string, err error) {
+func paths() (home, configRoot, root string, err error) {
 	home, err = os.UserHomeDir()
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
+	}
+	configHome := os.Getenv("XDG_CONFIG_HOME")
+	if configHome == "" {
+		configHome = filepath.Join(home, ".config")
+	}
+	configRoot, err = filepath.Abs(filepath.Join(configHome, "kswitch"))
+	if err != nil {
+		return "", "", "", err
 	}
 	root = os.Getenv("KSWITCH_HOME")
 	if root == "" {
-		configHome := os.Getenv("XDG_CONFIG_HOME")
-		if configHome == "" {
-			configHome = filepath.Join(home, ".config")
-		}
-		root = filepath.Join(configHome, "kswitch")
+		root = configRoot
 	}
 	root, err = filepath.Abs(root)
-	return home, root, err
+	return home, configRoot, root, err
 }

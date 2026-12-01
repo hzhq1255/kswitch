@@ -85,17 +85,27 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 	if contents, err := os.ReadFile(filepath.Join(unknown, "sentinel")); err != nil || string(contents) != "keep" {
 		t.Fatal("restore changed unrelated files")
 	}
-	for _, state := range []string{"absent", "empty-dir", "empty-initialized"} {
+	for _, state := range []string{"absent", "empty-dir", "settings-only", "empty-initialized"} {
 		t.Run(state, func(t *testing.T) {
 			root := filepath.Join(env.home, state)
 			store, err := library.New(root)
 			if err != nil {
 				t.Fatal(err)
 			}
+			settingsPath := filepath.Join(root, library.SettingsFilename)
+			const preferences = `{"language":"en","keep":"original"}`
 			switch state {
 			case "empty-dir":
 				if err := os.Mkdir(root, 0700); err != nil {
 					t.Fatal(err)
+				}
+			case "settings-only":
+				put(t, settingsPath, preferences)
+				if _, err := attempt("n\n", "restore", "--to", root, bundle); !errors.Is(err, errCancelled) {
+					t.Fatalf("restore to settings-only target did not allow cancellation: %v", err)
+				}
+				if items, err := os.ReadDir(root); err != nil || len(items) != 1 {
+					t.Fatalf("cancelled restore changed settings-only target: %v, %v", items, err)
 				}
 			case "empty-initialized":
 				t.Setenv("KSWITCH_HOME", root)
@@ -103,8 +113,16 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 				t.Setenv("KUBECONFIG", "")
 				invoke(t, "y\n", "rm", "source")
 				t.Setenv("KUBECONFIG", originalPath)
+				put(t, settingsPath, preferences)
 			}
 			invoke(t, "y\n", "restore", "--to", root, bundle)
+			if state == "settings-only" || state == "empty-initialized" {
+				if contents, err := os.ReadFile(settingsPath); err != nil || string(contents) != preferences {
+					t.Fatalf("restore rewrote preferences: %q, %v", contents, err)
+				}
+			} else if _, err := os.Stat(settingsPath); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("restore unexpectedly installed preferences: %v", err)
+			}
 			restored := entries(t, store)
 			if !reflect.DeepEqual(original, restored) {
 				t.Fatal("restored ID, metadata or probe history changed")

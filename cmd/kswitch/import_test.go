@@ -15,8 +15,8 @@ import (
 )
 
 type sandbox struct {
-	home, root string
-	store      library.Store
+	home, root, settingsPath string
+	store                    library.Store
 }
 
 func isolate(t *testing.T) sandbox {
@@ -28,10 +28,13 @@ func isolate(t *testing.T) sandbox {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("KSWITCH_HOME", root)
 	t.Setenv("KUBECONFIG", "")
 	t.Setenv("KSWITCH_NO_FZF", "1")
-	return sandbox{home, root, store}
+	settingsPath := filepath.Join(home, ".config", "kswitch", library.SettingsFilename)
+	put(t, settingsPath, `{"language":"en"}`)
+	return sandbox{home, root, settingsPath, store}
 }
 
 func attempt(input string, args ...string) (string, error) {
