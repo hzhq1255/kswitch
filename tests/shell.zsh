@@ -1,0 +1,99 @@
+#!/usr/bin/env zsh
+set -eu
+
+binary=${1:A}
+plugin=${0:A:h:h}/kswitch.plugin.zsh
+sandbox=$(mktemp -d "${TMPDIR:-/tmp}/kswitch-shell.XXXXXXXX")
+trap '
+    [[ -z ${alpha_pid-} ]] || kill "$alpha_pid" 2>/dev/null || true
+    [[ -z ${beta_pid-} ]] || kill "$beta_pid" 2>/dev/null || true
+    rm -rf -- "$sandbox"
+' EXIT
+export HOME="$sandbox/home" KSWITCH_HOME="$sandbox/library with spaces"
+export PATH="${binary:h}:$PATH" KSWITCH_NO_FZF=1
+unset KUBECONFIG
+mkdir -m 700 "$HOME" "$HOME/.kube"
+source "$plugin"
+zsh -fc '
+    autoload -Uz compinit
+    compinit -D
+    source "$1"
+    [[ ${_comps[kswitch]} == _kswitch_complete ]]
+' completion "$plugin"
+
+for name in global alpha beta; do
+    cat > "$sandbox/$name.yaml" <<EOF
+apiVersion: v1
+kind: Config
+current-context: context-$name
+clusters:
+- name: cluster
+  cluster: {server: https://$name.example.invalid}
+users:
+- name: operator
+  user: {token: test-only-$name}
+contexts:
+- name: context-$name
+  context: {cluster: cluster, user: operator, namespace: ns-$name}
+EOF
+    print -r -- y | kswitch import --no-edit "$sandbox/$name.yaml"
+done
+
+cp "$sandbox/global.yaml" "$HOME/.kube/config"
+if kswitch global; then
+    print -u2 -- "switch unexpectedly overwrote a regular file"
+    exit 1
+fi
+[[ ! -L "$HOME/.kube/config" ]]
+cmp -s "$sandbox/global.yaml" "$HOME/.kube/config"
+mv "$HOME/.kube/config" "$HOME/.kube/config.original"
+
+kswitch global
+[[ -z ${KUBECONFIG-} && -L "$HOME/.kube/config" ]]
+initial=$(readlink "$HOME/.kube/config")
+
+mkfifo "$sandbox/ready-alpha" "$sandbox/go-alpha" "$sandbox/ready-beta" "$sandbox/go-beta"
+for name in alpha beta; do
+    zsh -fc '
+        set -eu
+        source "$1"
+        if [[ $2 == alpha ]]; then
+            kswitch -e "$2" || { print error > "$3/ready-$2"; exit 1; }
+        else
+            kswitch use --env "$2" || { print error > "$3/ready-$2"; exit 1; }
+        fi
+        target=$KUBECONFIG
+        print ready > "$3/ready-$2"
+        read -r _ < "$3/go-$2"
+        [[ $KUBECONFIG == "$target" && -f "$target" ]]
+        [[ $(kswitch current) == *"Context: context-$2"* ]]
+        _kswitch_prompt
+        [[ $KUBE_PS1_CLUSTER == "$2" && $KUBE_PS1_CONTEXT == "context-$2" && $KUBE_PS1_NAMESPACE == "ns-$2" ]]
+        if kswitch -e nonexistent; then exit 1; fi
+        [[ $KUBECONFIG == "$target" ]]
+    ' session "$plugin" "$name" "$sandbox" &
+    if [[ $name == alpha ]]; then alpha_pid=$!; else beta_pid=$!; fi
+done
+
+read -r alpha_status < "$sandbox/ready-alpha"
+read -r beta_status < "$sandbox/ready-beta"
+if [[ $alpha_status == ready && $beta_status == ready ]]; then
+    [[ $(readlink "$HOME/.kube/config") == "$initial" && -z ${KUBECONFIG-} ]]
+    kswitch use beta
+    kswitch use global
+    beta_id=$(kswitch ls beta | awk 'NR == 2 {print $1}')
+    print -r -- "$beta_id" | kswitch
+    [[ $(kswitch current) == *"Context: context-beta"* ]]
+    kswitch use global
+else
+    print -u2 -- "a session-local switch failed"
+fi
+[[ $alpha_status != ready ]] || print go > "$sandbox/go-alpha"
+[[ $beta_status != ready ]] || print go > "$sandbox/go-beta"
+wait "$alpha_pid"
+wait "$beta_pid"
+unset alpha_pid beta_pid
+[[ -z ${KUBECONFIG-} && $(readlink "$HOME/.kube/config") == "$initial" ]]
+configs=("$KSWITCH_HOME"/configs/*.yaml)
+(( ${#configs} == 3 ))
+print -r -- "PASS: completion, regular-file guard, legacy selectors, two concurrent zsh -e shells, prompt, and stable file count"

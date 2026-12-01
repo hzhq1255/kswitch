@@ -1,0 +1,79 @@
+package main
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode"
+)
+
+var errCancelled = errors.New("cancelled")
+
+type console struct {
+	in  *bufio.Reader
+	out io.Writer
+}
+
+func (c console) ask(prompt string) (string, error) {
+	fmt.Fprint(c.out, prompt)
+	line, err := c.in.ReadString('\n')
+	if err != nil && (err != io.EOF || line == "") {
+		if err == io.EOF {
+			return "", errCancelled
+		}
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
+}
+
+func (c console) confirm(prompt string) error {
+	answer, err := c.ask(prompt + " [y/N] ")
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(answer, "y") && !strings.EqualFold(answer, "yes") {
+		return errCancelled
+	}
+	return nil
+}
+
+// Never allow terminal control codes from filenames, remote data or metadata.
+func display(value string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return '�'
+		}
+		return r
+	}, value)
+}
+
+func main() {
+	if err := run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); err != nil {
+		fmt.Fprintln(os.Stderr, "kswitch:", display(err.Error()))
+		if errors.Is(err, errCancelled) {
+			os.Exit(2)
+		}
+		os.Exit(1)
+	}
+}
+
+func paths() (home, root string, err error) {
+	home, err = os.UserHomeDir()
+	if err != nil {
+		return "", "", err
+	}
+	root = os.Getenv("KSWITCH_HOME")
+	if root == "" {
+		configHome := os.Getenv("XDG_CONFIG_HOME")
+		if configHome == "" {
+			configHome = filepath.Join(home, ".config")
+		}
+		root = filepath.Join(configHome, "kswitch")
+	}
+	root, err = filepath.Abs(root)
+	return home, root, err
+}
