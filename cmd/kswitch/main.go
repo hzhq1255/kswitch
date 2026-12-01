@@ -9,16 +9,26 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"github.com/hzhq1255/kswitch/internal/library"
 )
 
 var errCancelled = errors.New("cancelled")
 
 type console struct {
-	in  *bufio.Reader
-	out io.Writer
+	in           *bufio.Reader
+	out          io.Writer
+	askFunc      func(string) (string, error)
+	confirmFunc  func(string) error
+	pickFunc     func(string, []string) (int, error)
+	contextsFunc func(string, []contextOption) ([]string, error)
+	metadataFunc func(*library.Entry, []string, []string) error
 }
 
 func (c console) ask(prompt string) (string, error) {
+	if c.askFunc != nil {
+		return c.askFunc(prompt)
+	}
 	fmt.Fprint(c.out, prompt)
 	line, err := c.in.ReadString('\n')
 	if err != nil && (err != io.EOF || line == "") {
@@ -31,6 +41,9 @@ func (c console) ask(prompt string) (string, error) {
 }
 
 func (c console) confirm(prompt string) error {
+	if c.confirmFunc != nil {
+		return c.confirmFunc(prompt)
+	}
 	answer, err := c.ask(prompt + " [y/N] ")
 	if err != nil {
 		return err

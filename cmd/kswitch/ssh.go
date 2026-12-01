@@ -102,7 +102,16 @@ func (w *sshOutput) Write(data []byte) (int, error) {
 }
 
 func (a app) sourcePrompt() (kind, value string, err error) {
-	answer, err := a.console.ask("Source: [1] local file, [2] old config-* files, [3] SSH, [q] cancel: ")
+	var answer string
+	if a.console.pickFunc != nil {
+		index, pickErr := a.console.pickFunc("Import source", []string{"Local kubeconfig file", "Legacy ~/.kube/config-* files", "SSH host"})
+		if pickErr != nil {
+			return "", "", pickErr
+		}
+		answer = []string{"local", "legacy", "ssh"}[index]
+	} else {
+		answer, err = a.console.ask("Source: [1] local file, [2] old config-* files, [3] SSH, [q] cancel: ")
+	}
 	if err != nil {
 		return "", "", err
 	}

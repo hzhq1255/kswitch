@@ -243,20 +243,27 @@ func (a app) show(query string) error {
 
 func (a app) showItem(item row) {
 	a.table([]row{item})
-	fmt.Fprintf(a.out, "Cluster: %s\nDescription: %s\nSource: %s %s %s\nConfig: %s\n",
-		display(item.Cluster), display(item.Description), display(item.Source.Kind), display(item.Source.Locator),
-		display(item.Source.Path), display(a.store.Path(item.ID)))
+	a.writeDetails(a.out, item)
+}
+
+func (a app) writeDetails(out io.Writer, item row) {
+	source := item.Source.Locator
+	if item.Source.Path != "" {
+		source += ":" + item.Source.Path
+	}
+	fmt.Fprintf(out, "Cluster: %s\nDescription: %s\nSource: %s %s\nConfig: %s\n",
+		display(item.Cluster), display(item.Description), display(item.Source.Kind), display(source), display(a.store.Path(item.ID)))
 	if item.problem != nil {
-		fmt.Fprintln(a.out, "Config problem:", display(item.problem.Error()))
+		fmt.Fprintln(out, "Config problem:", display(item.problem.Error()))
 	}
 	if !item.Probe.Time.IsZero() {
-		fmt.Fprintln(a.out, "Last probed:", item.Probe.Time.Format("2006-01-02 15:04:05 MST"))
+		fmt.Fprintln(out, "Last probed:", item.Probe.Time.Format("2006-01-02 15:04:05 MST"))
 	}
 	if len(item.Dependencies) > 0 {
-		fmt.Fprintln(a.out, "Dependencies:", strings.Join(item.Dependencies, ", "))
+		fmt.Fprintln(out, "Dependencies:", strings.Join(item.Dependencies, ", "))
 	}
 	if samePath(a.defaultPath(), a.store.Path(item.ID)) {
-		fmt.Fprintln(a.out, "Global default: yes")
+		fmt.Fprintln(out, "Global default: yes")
 	}
 }
 

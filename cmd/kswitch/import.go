@@ -174,22 +174,18 @@ func (a app) importCommand(args []string) error {
 				}
 			}
 		case !*all && len(contexts) > 1:
-			fmt.Fprintf(a.console.out, "\nSource: %s\n", display(source.label()))
-			defaultChoice := ""
-			for i, context := range contexts {
-				mark := ""
-				if context == config.CurrentContext {
-					mark = " *"
-					defaultChoice = strconv.Itoa(i + 1)
-				}
+			options := make([]contextOption, 0, len(contexts))
+			for _, context := range contexts {
 				detail, err := kube.Describe(config, context)
+				option := contextOption{name: context, current: context == config.CurrentContext}
 				if err != nil {
-					fmt.Fprintf(a.console.out, "%d. %s%s (invalid: %s)\n", i+1, display(context), mark, err)
-					continue
+					option.detail = "invalid: " + err.Error()
+				} else {
+					option.detail = strings.Join([]string{detail.User, detail.Server, detail.Namespace}, " | ")
 				}
-				fmt.Fprintf(a.console.out, "%d. %s%s | %s | %s | %s\n", i+1, display(context), mark, display(detail.User), display(detail.Server), display(detail.Namespace))
+				options = append(options, option)
 			}
-			contexts, err = a.chooseContexts(contexts, defaultChoice)
+			contexts, err = a.chooseContexts(source.label(), options)
 			if err != nil {
 				return err
 			}
@@ -301,7 +297,27 @@ func (a app) importCommand(args []string) error {
 	})
 }
 
-func (a app) chooseContexts(contexts []string, defaultChoice string) ([]string, error) {
+type contextOption struct {
+	name, detail string
+	current      bool
+}
+
+func (a app) chooseContexts(source string, options []contextOption) ([]string, error) {
+	if a.console.contextsFunc != nil {
+		return a.console.contextsFunc(source, options)
+	}
+	fmt.Fprintf(a.console.out, "\nSource: %s\n", display(source))
+	defaultChoice := ""
+	contexts := make([]string, 0, len(options))
+	for i, option := range options {
+		mark := ""
+		if option.current {
+			mark = " *"
+			defaultChoice = strconv.Itoa(i + 1)
+		}
+		fmt.Fprintf(a.console.out, "%d. %s%s | %s\n", i+1, display(option.name), mark, display(option.detail))
+		contexts = append(contexts, option.name)
+	}
 	answer, err := a.console.ask(fmt.Sprintf("Contexts (comma-separated numbers, all, q; default %s): ", defaultChoice))
 	if err != nil {
 		return nil, err
@@ -401,6 +417,12 @@ func (a app) form(entry *library.Entry, entries []library.Entry) error {
 				tags = append(tags, tag)
 			}
 		}
+	}
+	if a.console.metadataFunc != nil {
+		if err := a.console.metadataFunc(entry, groups, tags); err != nil {
+			return err
+		}
+		return checkName(entry.Name)
 	}
 	fmt.Fprintln(a.console.out, "Enter keeps the value, - clears optional fields, /cancel cancels. Use ?text to find groups or tags.")
 	var err error

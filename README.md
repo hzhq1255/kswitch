@@ -32,10 +32,12 @@ kswitch current                       # 查看实际生效的 context 和来源
 kswitch ls --group dev west           # 按分组过滤，再搜索名称、分组或标签
 kswitch show dev
 kswitch edit dev
-kswitch tui                           # list、search、show、edit 等交互操作
+kswitch tui                           # 打开全屏终端管理界面
 ```
 
-在 `kswitch tui` 中输入 `help` 查看操作。`show ID` 会记住所选条目，之后可直接用 `edit`、`probe`、`use` 或 `rm`。`search`、`group` 和 `status` 可组合筛选；不带值清除该筛选。`use` 修改全局默认入口。
+在 `kswitch tui` 中，用 `Tab` 或 `←` / `→` 在左侧操作栏和右侧目录之间切换；`↑` / `↓` 移动，`Enter` 打开详情或执行选中的操作。`/` 搜索，`g` 按分组筛选，`s` 按探测状态筛选，`x` 清除筛选。对选中条目按 `e` 编辑、`p` 探测、`u` 切换全局默认、`d` 删除。`a` 导入，`b` 备份，`r` 恢复，`?` 看快捷键，`q` 退出。
+
+导入时用空格勾选 context。导入预览、删除和恢复的确认框默认选中取消，确认时用方向键选中执行项再按 `Enter`；预览较长时用 `PgUp` / `PgDn` 翻页。`Esc` 关闭或取消当前弹窗。
 
 全局切换原子更新 `~/.kube/config` 软链。若它是普通文件，KSwitch 会拒绝切换；将文件安全保留到其他位置后再切换。`-e` 只设置当前 zsh 进程的 `KUBECONFIG`，用 `unset KUBECONFIG` 回到全局默认。`current` 按 Kubernetes 客户端的规则合并 `KUBECONFIG` 多路径，也可查看库外配置。`KUBE_PS1_CLUSTER`、`KUBE_PS1_CONTEXT` 和 `KUBE_PS1_NAMESPACE` 来自实际生效配置。
 
