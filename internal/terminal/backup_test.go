@@ -1,4 +1,4 @@
-package main
+package terminal
 
 import (
 	"bytes"
@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kswitch/internal/backup"
+	"github.com/hzhq1255/kswitch/internal/catalog"
 	"github.com/hzhq1255/kswitch/internal/library"
 )
 
@@ -25,7 +26,7 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		all[0].Probe = library.Probe{Time: time.Date(2026, 11, 26, 1, 2, 3, 0, time.UTC), Status: "available", Version: "v1.32.0"}
+		all[0].Probe = catalog.Probe{Time: time.Date(2026, 11, 26, 1, 2, 3, 0, time.UTC), Status: "available", Version: "v1.32.0"}
 		return tx.Apply([]library.Change{{Entry: all[0]}})
 	}); err != nil {
 		t.Fatal(err)
@@ -55,7 +56,7 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 	}
 	corrupt := filepath.Join(env.home, "corrupt.tar.gz")
 	damaged := bytes.Clone(existing)
-	damaged[len(damaged)-7] ^= 0xff // gzip CRC trailer, after all tar members
+	damaged[len(damaged)-7] ^= 0xff // 破坏 tar 条目之后的 gzip CRC 尾部。
 	put(t, corrupt, string(damaged))
 	cancelled := filepath.Join(env.home, "cancelled")
 	if out, err := attempt("n\n", "restore", "--to", cancelled, bundle); !errors.Is(err, errCancelled) ||

@@ -1,13 +1,16 @@
-package main
+package terminal
 
 import (
 	"bufio"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 
 	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/hzhq1255/kswitch/internal/workspace"
 	"golang.org/x/term"
 )
 
@@ -34,6 +37,14 @@ const usage = `KSwitch manages standalone Kubernetes contexts.
 
   Set "language" (zh-CN, en or auto) in ~/.config/kswitch/config.json.
 `
+
+var flagSyntax = errors.New("invalid arguments; see 'kswitch help'")
+
+func flags(command string) *flag.FlagSet {
+	fs := flag.NewFlagSet(command, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	return fs
+}
 
 func isTerminal(stream any) bool {
 	file, ok := stream.(*os.File)
@@ -64,7 +75,7 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	a := app{home: home, store: store, out: out, console: console{in: bufio.NewReader(in), out: stderr, lang: lang},
+	a := app{workspace: workspace.New(home, store), out: out, console: console{in: bufio.NewReader(in), out: stderr, lang: lang},
 		terminal: isTerminal(in), lang: lang, shellWrapper: shellWrapper}
 	return a.dispatch(args)
 }
@@ -129,7 +140,7 @@ func (a app) dispatch(args []string) error {
 		}
 		return a.tui()
 	case "__complete":
-		entries, err := a.entries()
+		entries, err := a.workspace.Entries()
 		if err != nil {
 			return err
 		}

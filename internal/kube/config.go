@@ -112,8 +112,8 @@ func Describe(config *api.Config, name string) (Details, error) {
 	return details, nil
 }
 
-// Single builds a portable configuration without executing anything in the source.
-// readReference resolves file references on the source machine, not the destination.
+// Single 生成可移植的单 context 配置，不执行源配置中的任何命令。
+// readReference 按来源机器的路径解析文件引用。
 func Single(config *api.Config, name string, readReference func(string) ([]byte, error), resolveExec func(string) (string, error)) ([]byte, Details, error) {
 	if _, err := Describe(config, name); err != nil {
 		return nil, Details{}, err

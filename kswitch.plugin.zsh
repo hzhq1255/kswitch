@@ -1,4 +1,4 @@
-# The binary handles all operations. Only this function changes the caller's environment.
+# 业务操作由二进制完成，只有此函数能修改调用方的 shell 环境。
 function kswitch() {
     local target message
     if [[ ${1-} == -e || ${1-} == --env || ( ${1-} == use && ( ${2-} == -e || ${2-} == --env ) ) ]]; then
@@ -32,7 +32,7 @@ function _kswitch_prompt() {
     export KUBE_PS1_NAMESPACE="${fields[3]}"
 }
 
-# Keep the name that existing kube-ps1 configurations may reference.
+# 保留已有 kube-ps1 配置可能引用的函数名。
 function _get_current_kswtich_cluster_function() {
     local result
     local -a fields

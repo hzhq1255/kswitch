@@ -34,9 +34,8 @@ type Result struct {
 	Status, Version string
 }
 
-// Probe tests version and effective identity independently. A SelfSubjectReview
-// is a non-persistent API review; an anonymous result is not credential success.
-// The timeout covers network calls only: probe never executes a credential plugin.
+// Probe 分别读取版本和检查当前身份。SelfSubjectReview 不持久化资源；
+// 返回匿名身份不代表凭据有效。超时只限制网络请求，探测不会执行外部认证插件。
 func Probe(ctx context.Context, config *api.Config, limit time.Duration) Result {
 	details, err := Describe(config, config.CurrentContext)
 	if err != nil {
@@ -70,7 +69,7 @@ func Probe(ctx context.Context, config *api.Config, limit time.Duration) Result 
 	go func() { version <- probeVersion(ctx, client, base.JoinPath("version").String()) }()
 	status := probeIdentity(ctx, client, base.JoinPath("apis/authentication.k8s.io/v1/selfsubjectreviews").String())
 	if status == Available && base.Scheme != "https" {
-		// client-go does not send kubeconfig credentials over cleartext HTTP.
+		// client-go 不会通过明文 HTTP 发送 kubeconfig 凭据。
 		status = Unverified
 	}
 	return Result{Status: status, Version: <-version}
@@ -148,7 +147,6 @@ func isTLS(err error) bool {
 		errors.As(err, &hostname) || errors.As(err, &header) {
 		return true
 	}
-	// Some TLS handshake failures (including remote certificate rejection)
-	// don't have exported error types.
+	// 部分 TLS 握手失败没有公开的错误类型，例如远端拒绝证书。
 	return strings.Contains(err.Error(), "tls:")
 }

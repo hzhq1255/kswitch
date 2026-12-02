@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/hzhq1255/kswitch/internal/catalog"
 )
 
 const (
@@ -16,9 +18,9 @@ const (
 	manifestName   = "manifest.json"
 )
 
-// Old and New authenticate the immutable staged files; an empty digest means
-// the corresponding entry has no file. Only the old or new SQLite token may
-// select the end state; an unrelated token leaves the journal intact.
+// Old 和 New 用于校验不可变的暂存文件；摘要为空表示对应状态下没有文件。
+// 只有 SQLite 中的事务标识匹配旧值或新值时，才能决定恢复到哪个状态；
+// 如果标识不匹配，保留日志原样。
 type fileChange struct {
 	ID       string
 	Old, New string
@@ -40,7 +42,7 @@ func (tx *Session) Apply(changes []Change) error {
 	seen := make(map[string]bool, len(changes))
 	for _, change := range changes {
 		id := change.Entry.ID
-		if !validHex(id, 32) || seen[id] {
+		if !catalog.ValidID(id) || seen[id] {
 			return errors.New("invalid or duplicate ID in change batch")
 		}
 		seen[id] = true
@@ -49,7 +51,7 @@ func (tx *Session) Apply(changes []Change) error {
 				return errors.New("delete change cannot contain config data")
 			}
 		} else {
-			if err := validateEntry(change.Entry); err != nil {
+			if err := change.Entry.Validate(); err != nil {
 				return err
 			}
 			if change.Data != nil && (len(change.Data) > maxConfigBytes || Digest(change.Data) != change.Entry.Digest) {
@@ -65,8 +67,7 @@ func (tx *Session) Apply(changes []Change) error {
 			return err
 		}
 	}
-	// Normally With has already recovered. This also handles a caller
-	// applying again in the same session after an interrupted cleanup.
+	// 通常 With 已完成恢复。这里也处理同一会话中清理被中断后再次提交的情况。
 	if _, err := tx.recover(""); err != nil {
 		tx.err = err
 		return err
@@ -78,8 +79,7 @@ func (tx *Session) Apply(changes []Change) error {
 	defer sqlTx.Rollback()
 	m, err := tx.stage(sqlTx, changes)
 	if err != nil {
-		// No config is installed until stage returns successfully, but a
-		// manifest may already be published when a sync fails.
+		// 暂存成功后才会写入正式配置，但同步失败时，清单可能已经发布。
 		return tx.abort(sqlTx, err)
 	}
 	if len(m.Files) == 0 {
@@ -106,7 +106,7 @@ func (tx *Session) stage(sqlTx *sql.Tx, changes []Change) (manifest, error) {
 			}
 		case err != nil:
 			return m, err
-		case !validHex(previousDigest, 64):
+		case !catalog.ValidDigest(previousDigest):
 			return m, errors.New("invalid existing entry digest")
 		}
 		if change.Data == nil && !change.Delete {
@@ -194,7 +194,7 @@ func writeEntry(tx *sql.Tx, change Change) error {
 	}
 	tags := []byte("[]")
 	if len(e.Tags) != 0 {
-		// validateEntry has already checked every string.
+		// Entry.Validate 已校验每个字符串。
 		var err error
 		tags, err = json.Marshal(e.Tags)
 		if err != nil {
@@ -236,8 +236,7 @@ func (tx *Session) commit(sqlTx *sql.Tx, m manifest) error {
 		}
 		return nil
 	}
-	// The new configs and token are durable. Failing to discard the old
-	// stages cannot turn a committed operation into a reported rollback.
+	// 新配置和事务标识都已持久化。旧暂存文件清理失败，不应把已提交的操作报告为回滚。
 	_ = tx.retire()
 	return nil
 }
@@ -276,7 +275,7 @@ func databaseToken(db rowQueryer) (string, error) {
 	defer rows.Close()
 	var singleton int
 	var token string
-	if !rows.Next() || rows.Scan(&singleton, &token) != nil || singleton != 1 || (token != "" && !validHex(token, 32)) || rows.Next() {
+	if !rows.Next() || rows.Scan(&singleton, &token) != nil || singleton != 1 || (token != "" && !catalog.ValidID(token)) || rows.Next() {
 		return "", errors.New("invalid library transaction token")
 	}
 	return token, rows.Err()
@@ -303,7 +302,7 @@ func (tx *Session) recover(commitToken string) (bool, error) {
 	}
 	m, err := readManifest(filepath.Join(dir, manifestName))
 	if errors.Is(err, os.ErrNotExist) {
-		// A crash before manifest publication leaves only preparation files.
+		// 清单发布前崩溃时，只会留下准备阶段的文件。
 		return committed, tx.retire()
 	}
 	if err != nil {
@@ -315,8 +314,7 @@ func (tx *Session) recover(commitToken string) (bool, error) {
 	if err := tx.install(m, token == m.Token); err != nil {
 		return committed, err
 	}
-	// Also make the observed SQLite outcome durable before retiring the
-	// manifest, including when COMMIT itself reported an I/O error.
+	// 移除清单前，先将已确认的 SQLite 结果持久化，即使 COMMIT 曾报告 I/O 错误。
 	if err := syncPath(filepath.Join(tx.store.Root, dbName)); err != nil {
 		return committed, err
 	}
@@ -342,13 +340,13 @@ func readManifest(path string) (manifest, error) {
 		return manifest{}, errors.New("invalid library transaction manifest")
 	}
 	seen := make(map[string]bool, len(m.Files))
-	if err := d.Decode(new(any)); err != io.EOF || !validHex(m.Token, 32) || len(m.Files) == 0 ||
-		m.PreviousToken == nil || (*m.PreviousToken != "" && !validHex(*m.PreviousToken, 32)) || m.Token == *m.PreviousToken {
+	if err := d.Decode(new(any)); err != io.EOF || !catalog.ValidID(m.Token) || len(m.Files) == 0 ||
+		m.PreviousToken == nil || (*m.PreviousToken != "" && !catalog.ValidID(*m.PreviousToken)) || m.Token == *m.PreviousToken {
 		return manifest{}, errors.New("invalid library transaction manifest")
 	}
 	for _, file := range m.Files {
-		if !validHex(file.ID, 32) || seen[file.ID] || (file.Old == "" && file.New == "") ||
-			(file.Old != "" && !validHex(file.Old, 64)) || (file.New != "" && !validHex(file.New, 64)) {
+		if !catalog.ValidID(file.ID) || seen[file.ID] || (file.Old == "" && file.New == "") ||
+			(file.Old != "" && !catalog.ValidDigest(file.Old)) || (file.New != "" && !catalog.ValidDigest(file.New)) {
 			return manifest{}, errors.New("invalid library transaction file")
 		}
 		seen[file.ID] = true
@@ -419,8 +417,7 @@ func (tx *Session) clearRetired() error {
 	} else if err != nil {
 		return err
 	}
-	// Retire by durable rename before removing any staged files. A crash
-	// during recursive cleanup must not leave a manifest without its data.
+	// 删除暂存文件前，先重命名并同步目录。这样即使递归清理时崩溃，也不会留下缺少数据的有效清单。
 	if err := syncDir(tx.store.Root); err != nil {
 		return err
 	}

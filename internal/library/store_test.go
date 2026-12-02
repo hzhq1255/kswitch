@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/hzhq1255/kswitch/internal/catalog"
 )
 
 func TestStorageLifecycle(t *testing.T) {
@@ -42,8 +44,8 @@ func TestStorageLifecycle(t *testing.T) {
 	a.Entry.Group = "group"
 	a.Entry.Description = "some description"
 	a.Entry.Tags = []string{"a", "b"}
-	a.Entry.Source = Source{Kind: "ssh", Locator: "host", Path: "/remote/config"}
-	a.Entry.Probe = Probe{Time: time.Date(2025, 1, 2, 3, 4, 5, 6, time.UTC), Status: "ok", Version: "v1"}
+	a.Entry.Source = catalog.Source{Kind: "ssh", Locator: "host", Path: "/remote/config"}
+	a.Entry.Probe = catalog.Probe{Time: time.Date(2025, 1, 2, 3, 4, 5, 6, time.UTC), Status: "ok", Version: "v1"}
 	b := changeFor(t, "second")
 	mustApply(t, s, a, b)
 	assertMode(t, s.Root, os.ModeDir|0700)
@@ -59,7 +61,7 @@ func TestStorageLifecycle(t *testing.T) {
 	}
 	a.Entry.Name = "renamed"
 	metadataOnly := Change{Entry: a.Entry}
-	mustApply(t, s, metadataOnly, Change{Entry: Entry{ID: b.Entry.ID}, Delete: true})
+	mustApply(t, s, metadataOnly, Change{Entry: catalog.Entry{ID: b.Entry.ID}, Delete: true})
 	after, err := os.Stat(s.Path(a.Entry.ID))
 	if err != nil || !os.SameFile(before, after) {
 		t.Fatalf("metadata-only change replaced config: %v", err)
@@ -76,7 +78,7 @@ func TestStorageLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertMode(t, snapshot, 0600)
-	if rows, err := ReadSnapshot(snapshot); err != nil || !reflect.DeepEqual(rows, []Entry{a.Entry}) {
+	if rows, err := ReadSnapshot(snapshot); err != nil || !reflect.DeepEqual(rows, []catalog.Entry{a.Entry}) {
 		t.Fatalf("snapshot rows: %+v, %v", rows, err)
 	}
 }
@@ -167,7 +169,7 @@ func TestStorageSnapshotAndWriterShareLock(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
-	if entries, err := ReadSnapshot(snapshot); err != nil || !reflect.DeepEqual(entries, []Entry{a.Entry}) {
+	if entries, err := ReadSnapshot(snapshot); err != nil || !reflect.DeepEqual(entries, []catalog.Entry{a.Entry}) {
 		t.Fatalf("snapshot was not isolated from the writer: %+v, %v", entries, err)
 	}
 	if err := s.With(func(tx *Session) error {
@@ -189,9 +191,8 @@ func TestStorageRollsBackAfterFileOperation(t *testing.T) {
 			return err
 		}
 		defer sqlTx.Rollback()
-		// Deletion is the first file action. Removing B's private staged
-		// replacement makes installation fail during the second action.
-		m, err := tx.stage(sqlTx, []Change{{Entry: Entry{ID: a.Entry.ID}, Delete: true}, newB})
+		// 第一项是删除。移除 B 的暂存替换文件，使第二项在写入正式路径时失败。
+		m, err := tx.stage(sqlTx, []Change{{Entry: catalog.Entry{ID: a.Entry.ID}, Delete: true}, newB})
 		if err != nil {
 			return err
 		}
@@ -214,8 +215,7 @@ func TestStorageCommitFailureRollsBack(t *testing.T) {
 	a := changeFor(t, "old bytes")
 	mustApply(t, s, a)
 	if err := s.With(func(tx *Session) error {
-		// A real SQLite read transaction in another connection lets the
-		// write transaction stage metadata but prevents its COMMIT.
+		// 另一连接中的 SQLite 读事务允许写事务暂存元数据，但会阻止它提交。
 		u := url.URL{Scheme: "file", Path: filepath.Join(s.Root, dbName), RawQuery: "mode=ro"}
 		other, err := sql.Open("sqlite3", u.String())
 		if err != nil {
@@ -311,8 +311,7 @@ func TestStorageCrashWorker(t *testing.T) {
 			return err
 		}
 		defer sqlTx.Rollback()
-		// Keep an old live descriptor open across the replacement to test
-		// that neither the preimage nor the installed file shares staged bytes.
+		// 替换期间保留旧文件描述符，验证通过旧描述符写入不会修改暂存的原副本或替换后的文件。
 		old, err := os.OpenFile(s.Path(a.Entry.ID), os.O_WRONLY, 0)
 		if err != nil {
 			return err
@@ -352,8 +351,7 @@ func TestStorageCrashWorker(t *testing.T) {
 				return err
 			}
 			if phase == "committed" {
-				// Fault injection: give redo a live config in the old,
-				// recognized state rather than only exercising a no-op.
+				// 注入故障：让重做流程看到可识别的旧配置，确保测试实际执行写入，不只是空操作。
 				if err := os.WriteFile(s.Path(b.Entry.ID), b.Data, 0600); err != nil {
 					return err
 				}
@@ -361,7 +359,7 @@ func TestStorageCrashWorker(t *testing.T) {
 		default:
 			return fmt.Errorf("unknown crash test phase: %s", phase)
 		}
-		// No Session cleanup, SQLite close, or SQL rollback runs.
+		// 直接退出，不执行会话清理、关闭 SQLite 或回滚 SQL 事务。
 		os.Exit(46)
 		return nil
 	})
@@ -383,11 +381,11 @@ func changeFor(t *testing.T, contents string) Change {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Change{Entry: Entry{ID: id, Digest: Digest([]byte(contents)), Name: "name", Context: "context"}, Data: []byte(contents)}
+	return Change{Entry: catalog.Entry{ID: id, Digest: Digest([]byte(contents)), Name: "name", Context: "context"}, Data: []byte(contents)}
 }
 
 func fixedChange(digit, contents string) Change {
-	return Change{Entry: Entry{ID: strings.Repeat(digit, 32), Digest: Digest([]byte(contents)), Name: "name", Context: "context"}, Data: []byte(contents)}
+	return Change{Entry: catalog.Entry{ID: strings.Repeat(digit, 32), Digest: Digest([]byte(contents)), Name: "name", Context: "context"}, Data: []byte(contents)}
 }
 
 func replacement(c Change, contents string) Change {
@@ -409,7 +407,7 @@ func assertSession(t *testing.T, tx *Session, changes ...Change) {
 	if err != nil || len(entries) != len(changes) {
 		t.Fatalf("list entries: %+v, %v", entries, err)
 	}
-	listed := make(map[string]Entry, len(entries))
+	listed := make(map[string]catalog.Entry, len(entries))
 	for _, entry := range entries {
 		listed[entry.ID] = entry
 	}

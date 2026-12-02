@@ -1,4 +1,4 @@
-package main
+package terminal
 
 import (
 	"bytes"
@@ -7,11 +7,11 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/hzhq1255/kswitch/internal/catalog"
 	"github.com/rivo/tview"
 )
 
-// centeredDialog clamps the dialog to the current screen on every redraw.
+// centeredDialog 每次重绘时都把弹窗限制在当前终端的尺寸内。
 type centeredDialog struct {
 	tview.Primitive
 	width, height int
@@ -189,7 +189,7 @@ func (u *terminalUI) contextDialog(source string, options []contextOption, done 
 	})
 }
 
-func (u *terminalUI) metadataDialog(entry library.Entry, groups, tags []string, done func(library.Entry, error)) {
+func (u *terminalUI) metadataDialog(context string, metadata catalog.Metadata, values suggestions, done func(catalog.Metadata, error)) {
 	tr := u.backend.lang.text
 	form := tview.NewForm().SetFieldBackgroundColor(tcell.ColorDarkSlateGray)
 	input := func(label, value string) *tview.InputField {
@@ -197,35 +197,35 @@ func (u *terminalUI) metadataDialog(entry library.Entry, groups, tags []string, 
 		form.AddFormItem(field)
 		return field
 	}
-	name := input("Name", entry.Name)
-	group := input("Group", entry.Group)
-	tagField := input("Tags (comma-separated)", strings.Join(entry.Tags, ", "))
-	description := input("Description", entry.Description)
-	addSuggestions(group, groups, false)
-	addSuggestions(tagField, tags, true)
+	name := input("Name", metadata.Name)
+	group := input("Group", metadata.Group)
+	tagField := input("Tags (comma-separated)", strings.Join(metadata.Tags, ", "))
+	description := input("Description", metadata.Description)
+	addSuggestions(group, values.groups, false)
+	addSuggestions(tagField, values.tags, true)
 	hint := tview.NewTextView().SetTextColor(tuiAccent).SetWrap(false).
 		SetText(tr(" Tab / Shift-Tab Move    Enter Activate    Esc Cancel"))
 	cancel := func() {
 		u.closeDialog()
-		done(entry, errCancelled)
+		done(metadata, errCancelled)
 	}
 	form.SetCancelFunc(cancel)
 	form.AddButton(tr("Continue"), func() {
-		entry.Name = strings.TrimSpace(name.GetText())
-		if err := checkName(entry.Name); err != nil {
+		metadata.Name = strings.TrimSpace(name.GetText())
+		if err := metadata.Validate(); err != nil {
 			hint.SetText(tr(" A name is required. Tab back to Name to edit."))
 			return
 		}
-		entry.Group = strings.TrimSpace(group.GetText())
-		entry.Tags = parseTags(tagField.GetText())
-		entry.Description = strings.TrimSpace(description.GetText())
+		metadata.Group = strings.TrimSpace(group.GetText())
+		metadata.Tags = parseTags(tagField.GetText())
+		metadata.Description = strings.TrimSpace(description.GetText())
 		u.closeDialog()
-		done(entry, nil)
+		done(metadata, nil)
 	}).AddButton(tr("Cancel"), cancel)
 	layout := tview.NewFlex().SetDirection(tview.FlexRow).
 		AddItem(form, 0, 1, true).
 		AddItem(hint, 1, 0, false)
-	u.dialog(fmt.Sprintf(tr("Management info · %s"), entry.Context), layout, 15, func(event *tcell.EventKey) *tcell.EventKey {
+	u.dialog(fmt.Sprintf(tr("Management info · %s"), context), layout, 15, func(event *tcell.EventKey) *tcell.EventKey {
 		return event
 	})
 }
@@ -253,8 +253,7 @@ func addSuggestions(field *tview.InputField, values []string, tags bool) {
 	})
 }
 
-// Command workers use the same operations as the CLI. Only the event loop
-// draws dialogs; the worker waits for the result without holding a store lock.
+// 后台任务复用 CLI 的操作。只有事件循环绘制弹窗；后台任务等待结果时不持有库锁。
 func interact[T any](u *terminalUI, show func(func(T, error))) (T, error) {
 	type reply struct {
 		value T
@@ -275,7 +274,7 @@ func (u *terminalUI) run(title string, operation func(app) error) {
 		var output bytes.Buffer
 		a := u.backend
 		a.out = &output
-		a.terminal = false // Do not start fzf inside the alternate screen.
+		a.terminal = false // 不在 TUI 的备用屏幕中启动 fzf。
 		a.console = console{
 			out: &output,
 			askFunc: func(prompt string) (string, error) {
@@ -303,12 +302,12 @@ func (u *terminalUI) run(title string, operation func(app) error) {
 			contextsFunc: func(source string, contexts []contextOption) ([]string, error) {
 				return interact(u, func(done func([]string, error)) { u.contextDialog(source, contexts, done) })
 			},
-			metadataFunc: func(entry *library.Entry, groups, tags []string) error {
-				edited, err := interact(u, func(done func(library.Entry, error)) {
-					u.metadataDialog(*entry, groups, tags, done)
+			metadataFunc: func(context string, metadata *catalog.Metadata, values suggestions) error {
+				edited, err := interact(u, func(done func(catalog.Metadata, error)) {
+					u.metadataDialog(context, *metadata, values, done)
 				})
 				if err == nil {
-					*entry = edited
+					*metadata = edited
 				}
 				return err
 			},

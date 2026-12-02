@@ -1,4 +1,4 @@
-package main
+package terminal
 
 import (
 	"encoding/json"
@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/hzhq1255/kswitch/internal/localfs"
 )
 
 const defaultSettings = "{\n  \"language\": \"zh-CN\"\n}\n"
@@ -77,8 +78,7 @@ func initializeSettings(root, path string) ([]byte, error) {
 	if err := os.MkdirAll(filepath.Dir(root), 0700); err != nil {
 		return nil, err
 	}
-	// The default library and settings share a directory. Coordinate with
-	// restore so it cannot replace the directory while we publish settings.
+	// 默认库与设置共用目录。发布设置时加锁，防止恢复操作同时替换目录。
 	var data []byte
 	err := library.Lock(root+".lock", func() error {
 		current, err := readSettings(path)
@@ -98,11 +98,11 @@ func initializeSettings(root, path string) ([]byte, error) {
 		if err := errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
 			return err
 		}
-		// Publish the complete file without overwriting an existing preference.
+		// 发布完整的设置文件，不覆盖已有偏好。
 		if err := os.Link(file.Name(), path); err != nil && !errors.Is(err, os.ErrExist) {
 			return err
 		}
-		if err := errors.Join(syncDirectory(root), syncDirectory(filepath.Dir(root))); err != nil {
+		if err := errors.Join(localfs.SyncDirectory(root), localfs.SyncDirectory(filepath.Dir(root))); err != nil {
 			return err
 		}
 		data, err = readSettings(path)

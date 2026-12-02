@@ -1,4 +1,4 @@
-package main
+package terminal
 
 import (
 	"encoding/base64"
@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hzhq1255/kswitch/internal/catalog"
 	"github.com/hzhq1255/kswitch/internal/kube"
 	"github.com/hzhq1255/kswitch/internal/library"
 )
@@ -66,7 +67,7 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 	t.Setenv("KUBECONFIG", outside)
 	invoke(t, "", "probe")
 	next := entries(t, env.store)
-	if len(previous) != len(next) || !slices.EqualFunc(previous, next, func(a, b library.Entry) bool { return a.ID == b.ID && a.Probe == b.Probe }) {
+	if len(previous) != len(next) || !slices.EqualFunc(previous, next, func(a, b catalog.Entry) bool { return a.ID == b.ID && a.Probe == b.Probe }) {
 		t.Fatal("probe of a library-external config modified the directory")
 	}
 }
@@ -80,14 +81,13 @@ func TestCurrentWaitsForAtomicDefaultSwitch(t *testing.T) {
 	}
 	invoke(t, "", "use", "first")
 	all := entries(t, env.store)
-	second := all[slices.IndexFunc(all, func(entry library.Entry) bool { return entry.Name == "second" })]
+	second := all[slices.IndexFunc(all, func(entry catalog.Entry) bool { return entry.Name == "second" })]
 	type outcome struct {
 		out string
 		err error
 	}
 	done := make(chan outcome, 1)
-	a := app{home: env.home, store: env.store}
-	if err := a.defaultLock(func() error {
+	if err := library.Lock(filepath.Join(env.home, ".kswitch-default.guard"), func() error {
 		go func() {
 			out, err := attempt("", "current")
 			done <- outcome{out, err}
@@ -97,7 +97,11 @@ func TestCurrentWaitsForAtomicDefaultSwitch(t *testing.T) {
 			return fmt.Errorf("current returned before default was stable: %v\n%s", result.err, result.out)
 		case <-time.After(75 * time.Millisecond):
 		}
-		return replaceDefault(a.defaultPath(), env.store.Path(second.ID))
+		link := filepath.Join(env.home, ".kube", "next")
+		if err := os.Symlink(env.store.Path(second.ID), link); err != nil {
+			return err
+		}
+		return os.Rename(link, filepath.Join(env.home, ".kube", "config"))
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +188,7 @@ func TestSymlinkParentTraversalDoesNotAssignManagedIdentity(t *testing.T) {
 	if err := os.Symlink(filepath.Join(other, "child"), filepath.Join(env.store.Root, "jump")); err != nil {
 		t.Fatal(err)
 	}
-	// filepath.Join would erase the exact parent traversal exercised here.
+	// filepath.Join 会消去这里要测试的软链接加 .. 路径。
 	t.Setenv("KUBECONFIG", env.store.Root+"/jump/../configs/"+before[0].ID+".yaml")
 	out := invoke(t, "", "current")
 	if !strings.Contains(out, server.URL) || strings.Contains(out, "Managed:") {
@@ -231,7 +235,7 @@ func TestRemovePreviewAndGlobalGuard(t *testing.T) {
 	if out, err := attempt("y\n", "rm", "keep"); err == nil || !strings.Contains(err.Error(), "global default") || strings.Contains(out, "[y/N]") {
 		t.Fatalf("global removal guard: %v\n%s", err, out)
 	}
-	item := all[slices.IndexFunc(all, func(e library.Entry) bool { return e.Name == "delete" })]
+	item := all[slices.IndexFunc(all, func(e catalog.Entry) bool { return e.Name == "delete" })]
 	target := env.store.Path(item.ID)
 	alias := filepath.Join(env.home, "shell-alias")
 	if err := os.Symlink(target, alias); err != nil {
@@ -322,13 +326,16 @@ exec /bin/sh -c "$8"
 }
 
 func TestSSHReadRejectsOversizeOutput(t *testing.T) {
-	mock := filepath.Join(t.TempDir(), "ssh")
+	env := isolate(t)
+	bin := filepath.Join(env.home, "bin")
+	mock := filepath.Join(bin, "ssh")
 	put(t, mock, fmt.Sprintf("#!/bin/sh\nexec /usr/bin/head -c %d /dev/zero\n", kube.MaxConfigBytes+1))
 	if err := os.Chmod(mock, 0700); err != nil {
 		t.Fatal(err)
 	}
-	data, err := sshRead(mock, "test-host", "/test-config")
-	if err == nil || !strings.Contains(err.Error(), "exceeds 16 MiB") || data != nil {
-		t.Fatalf("SSH limit did not stop stdout: got %d bytes, %v", len(data), err)
+	t.Setenv("PATH", bin)
+	out, err := attempt("", "import", "--no-edit", "--ssh", "test-host", "--remote-path", "/test-config")
+	if err == nil || !strings.Contains(out, "exceeds 16 MiB") || len(entries(t, env.store)) != 0 {
+		t.Fatalf("SSH limit did not stop import: %v\n%s", err, out)
 	}
 }

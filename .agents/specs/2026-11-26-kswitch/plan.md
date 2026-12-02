@@ -16,6 +16,17 @@ MVP 在本仓库的 `mvp` 分支开发和验证，GitHub Actions 用测试样例
 
 ## 方案
 
+### 代码职责与依赖方向
+
+源码和测试注释默认使用简体中文。代码标识符、工具指令和协议字段保留原文。
+
+- `cmd/kswitch/main.go` 是唯一程序入口，仅传入参数与标准输入输出并返回退出码。
+- `internal/terminal` 提供 CLI 和 TUI，负责参数、zsh 输出协议、交互和本地化。两种界面调用同一套应用操作；TUI 不拼接或重新解析 CLI 参数。
+- `internal/workspace` 编排目录查询、导入计划与提交、配置切换、探测、编辑、删除和备份恢复。调用方传入明确的目标及配置来源；操作结果不依赖终端或语言。
+- `internal/catalog` 定义受管 context 的条目、元数据、来源、探测结果以及搜索、校验、导入冲突判定。规则只依赖领域数据，不读取 YAML、SQLite 或终端。
+- `internal/library` 持久化 `catalog.Entry`，负责 SQLite、凭据 YAML 和事务恢复；`internal/kube` 负责 kubeconfig 与 Kubernetes API；`internal/backup` 复用两者完成快照校验与恢复；`internal/localfs` 提供目录同步。领域包和基础设施均不依赖界面。
+- 导入先读取来源、生成结构化预览，再由用户确认写入。预览不返回凭据正文，也不写库；提交在锁内重新核对决定，再用已有事务机制更新。批量元数据与路径补全可以在界面增加，不必修改存储协议。
+
 ### 命令与切换
 
 | 入口 | 用途 | 实现流程 |

@@ -1,4 +1,4 @@
-package main
+package terminal
 
 import (
 	"errors"
@@ -16,7 +16,7 @@ const (
 	simplifiedChinese
 )
 
-// "auto" opts into the terminal's locale, using the same precedence as LC_MESSAGES.
+// auto 从终端环境判断语言，按 LC_ALL、LC_MESSAGES、LANG 的顺序取值。
 func selectLanguage(setting string) (language, error) {
 	if strings.EqualFold(strings.TrimSpace(setting), "auto") {
 		for _, key := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {

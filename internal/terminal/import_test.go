@@ -1,4 +1,4 @@
-package main
+package terminal
 
 import (
 	"bytes"
@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hzhq1255/kswitch/internal/catalog"
 	"github.com/hzhq1255/kswitch/internal/kube"
 	"github.com/hzhq1255/kswitch/internal/library"
 )
@@ -62,9 +63,9 @@ func put(t *testing.T, path, data string) {
 	}
 }
 
-func entries(t *testing.T, store library.Store) []library.Entry {
+func entries(t *testing.T, store library.Store) []catalog.Entry {
 	t.Helper()
-	var result []library.Entry
+	var result []catalog.Entry
 	if err := store.With(func(tx *library.Session) error {
 		var err error
 		result, err = tx.List()
@@ -108,9 +109,9 @@ func TestImportPreviewDuplicatesRefreshAndLegacy(t *testing.T) {
 	if !strings.Contains(out, "Saved 2 entries") {
 		t.Fatal(out)
 	}
-	// Contexts are alphabetically presented; select the stored shared context by its original name.
+	// 上下文按字母顺序展示；用原始上下文名定位已入库的 shared。
 	original := entries(t, env.store)
-	idx := slices.IndexFunc(original, func(entry library.Entry) bool { return entry.Context == "shared" })
+	idx := slices.IndexFunc(original, func(entry catalog.Entry) bool { return entry.Context == "shared" })
 	if len(original) != 2 || idx < 0 {
 		t.Fatalf("expected two independent contexts; got %d", len(original))
 	}
@@ -159,7 +160,7 @@ func TestImportPreviewDuplicatesRefreshAndLegacy(t *testing.T) {
 	}
 	invoke(t, "y\n", "import", "--refresh", "--no-edit", "--name", "not applied", path)
 	all := entries(t, env.store)
-	idx = slices.IndexFunc(all, func(entry library.Entry) bool { return entry.ID == old.ID })
+	idx = slices.IndexFunc(all, func(entry catalog.Entry) bool { return entry.ID == old.ID })
 	if len(all) != 3 || idx < 0 {
 		t.Fatal("refresh created or removed an entry")
 	}

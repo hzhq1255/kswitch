@@ -1,7 +1,6 @@
-package main
+package terminal
 
-// Keys are the English messages. Translate before interpolating values so
-// names, paths, endpoints and other library data are never translated.
+// 键使用英文原文。先翻译模板再填入参数，名称、路径、API 地址等目录数据保留原样。
 var zhCN = map[string]string{
 	"invalid SQLite snapshot":                                          "SQLite 快照无效",
 	"cannot make default entry durable before deletion":                "删除前无法将默认配置入口同步到磁盘",

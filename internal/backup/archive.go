@@ -17,6 +17,7 @@ import (
 	"slices"
 	"syscall"
 
+	"github.com/hzhq1255/kswitch/internal/catalog"
 	"github.com/hzhq1255/kswitch/internal/kube"
 	"github.com/hzhq1255/kswitch/internal/library"
 	"golang.org/x/sys/unix"
@@ -77,8 +78,7 @@ func Create(store library.Store, output string) error {
 	if err := errors.Join(err, t.Close(), g.Close(), file.Sync(), file.Close()); err != nil {
 		return err
 	}
-	// Linking a finished regular file into place fails atomically if the
-	// destination was created by someone else after the preflight.
+	// 将完整文件硬链接到目标路径。如果初检之后有其他进程创建了目标，操作会失败且不会覆盖它。
 	if err := os.Link(temp, output); err != nil {
 		return err
 	}
@@ -154,7 +154,7 @@ func writeSnapshot(store library.Store, tx *library.Session, stage string, w *ta
 	return nil
 }
 
-func configInventory(store library.Store, entries []library.Entry) error {
+func configInventory(store library.Store, entries []catalog.Entry) error {
 	files, err := os.ReadDir(filepath.Join(store.Root, configs))
 	if errors.Is(err, os.ErrNotExist) && len(entries) == 0 {
 		return nil
@@ -378,8 +378,7 @@ func Restore(store library.Store, input string, confirm func(Preview) error) err
 			}
 			return tx.Apply(changes)
 		}
-		// Native directory rename refuses a non-empty destination and
-		// installs every file together, even for a precreated empty target.
+		// 原生目录重命名会拒绝非空目标；即使目标空目录已存在，也能一次发布所有文件。
 		if err := unix.Renameat(unix.AT_FDCWD, stage, unix.AT_FDCWD, store.Root); err != nil {
 			return err
 		}
@@ -404,8 +403,7 @@ func emptyTarget(store library.Store, tx *library.Session) (initialized bool, er
 	}
 	for i, file := range files {
 		if file.Name() == library.SettingsFilename && file.Type().IsRegular() {
-			// Restore the library transactionally in place so the user's
-			// settings survive even when the database has never been created.
+			// 在原目录内通过事务恢复。即使数据库尚未创建，也要保留用户设置。
 			if len(files) == 1 {
 				return true, nil
 			}

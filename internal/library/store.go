@@ -12,32 +12,16 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 	"unicode/utf8"
 
+	"github.com/hzhq1255/kswitch/internal/catalog"
 	_ "github.com/mattn/go-sqlite3"
 )
 
-type Source struct {
-	Kind, Locator, Path string
-}
-
-type Probe struct {
-	Time            time.Time
-	Status, Version string
-}
-
-type Entry struct {
-	ID, Digest, Context, Name, Group, Description string
-	Tags                                          []string
-	Source                                        Source
-	Probe                                         Probe
-}
-
 type Change struct {
-	Entry  Entry
+	Entry  catalog.Entry
 	Data   []byte
 	Delete bool
 }
@@ -46,14 +30,14 @@ type Store struct {
 	Root string
 }
 
-// Session is valid only within its With callback and is used serially.
+// Session 仅在 With 回调期间有效，且必须串行使用。
 type Session struct {
 	store Store
 	db    *sql.DB
 	err   error
 }
 
-// SettingsFilename is reserved for preferences stored alongside the default library.
+// SettingsFilename 是默认配置库目录中为用户偏好保留的文件名。
 const SettingsFilename = "config.json"
 
 const (
@@ -97,8 +81,7 @@ func New(root string) (Store, error) {
 	if abs == parent {
 		return Store{}, errors.New("filesystem root cannot be the library")
 	}
-	// Resolve existing parents before deriving the lock path. The library
-	// directory itself must not be a symbolic link.
+	// 先解析已有父目录，再确定锁文件路径。配置库目录本身不能是软链接。
 	for candidate := parent; ; candidate = filepath.Dir(candidate) {
 		resolved, err := filepath.EvalSymlinks(candidate)
 		if err == nil {
@@ -115,7 +98,7 @@ func New(root string) (Store, error) {
 }
 
 func (s Store) Path(id string) string {
-	if !validHex(id, 32) {
+	if !catalog.ValidID(id) {
 		return ""
 	}
 	return filepath.Join(s.Root, configDir, id+".yaml")
@@ -145,8 +128,7 @@ func (s Store) With(fn func(*Session) error) error {
 	})
 }
 
-// Lock holds an exclusive advisory lock for fn. The lock file stays in place
-// so waiters and future users always lock the same inode.
+// Lock 在 fn 执行期间持有排他建议锁。锁文件会保留，让等待者和后续调用始终锁定同一个 inode。
 func Lock(path string, fn func() error) error {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0600)
 	if err != nil {
@@ -228,8 +210,7 @@ func (tx *Session) initialize() error {
 	if err := makePrivateDir(filepath.Join(root, configDir)); err != nil {
 		return err
 	}
-	// Build a complete DB off to the side; a crash during schema creation
-	// must not expose an empty or partially initialized live database.
+	// 在临时位置初始化完整数据库，避免建表过程中崩溃后留下空库或只初始化了一半的库。
 	scratch := filepath.Join(root, ".kswitch.db.init")
 	for _, path := range []string{scratch, scratch + "-journal"} {
 		if err := removeFile(path); err != nil {
@@ -349,7 +330,7 @@ func checkSchema(db *sql.DB) error {
 	return nil
 }
 
-func (tx *Session) List() ([]Entry, error) {
+func (tx *Session) List() ([]catalog.Entry, error) {
 	if tx.err != nil {
 		return nil, tx.err
 	}
@@ -359,13 +340,13 @@ func (tx *Session) List() ([]Entry, error) {
 	return listEntries(tx.db)
 }
 
-func listEntries(db *sql.DB) ([]Entry, error) {
+func listEntries(db *sql.DB) ([]catalog.Entry, error) {
 	rows, err := db.Query("SELECT " + entryColumns + " FROM entries ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var entries []Entry
+	var entries []catalog.Entry
 	for rows.Next() {
 		entry, err := scanEntry(rows)
 		if err != nil {
@@ -380,65 +361,38 @@ type rowScanner interface {
 	Scan(...any) error
 }
 
-func scanEntry(row rowScanner) (Entry, error) {
-	var e Entry
+func scanEntry(row rowScanner) (catalog.Entry, error) {
+	var e catalog.Entry
 	var tags, probeTime string
 	if err := row.Scan(&e.ID, &e.Digest, &e.Context, &e.Name, &e.Group, &e.Description, &tags, &e.Source.Kind, &e.Source.Locator, &e.Source.Path, &probeTime, &e.Probe.Status, &e.Probe.Version); err != nil {
-		return Entry{}, err
+		return catalog.Entry{}, err
 	}
 	var values []*string
 	if err := json.Unmarshal([]byte(tags), &values); err != nil || values == nil || !utf8.ValidString(tags) {
-		return Entry{}, errors.New("invalid library tags")
+		return catalog.Entry{}, errors.New("invalid library tags")
 	}
 	for _, value := range values {
 		if value == nil {
-			return Entry{}, errors.New("invalid library tag")
+			return catalog.Entry{}, errors.New("invalid library tag")
 		}
 		e.Tags = append(e.Tags, *value)
 	}
 	if probeTime != "" {
 		t, err := time.Parse(probeTimeFormat, probeTime)
 		if err != nil || t.IsZero() || t.UTC().Format(probeTimeFormat) != probeTime {
-			return Entry{}, errors.New("invalid library probe time")
+			return catalog.Entry{}, errors.New("invalid library probe time")
 		}
 		e.Probe.Time = t
 	}
-	return e, validateEntry(e)
+	return e, e.Validate()
 }
 
-func validateEntry(e Entry) error {
-	if !validHex(e.ID, 32) || !validHex(e.Digest, 64) {
-		return errors.New("invalid entry ID or digest")
-	}
-	if e.Context == "" || e.Name == "" {
-		return errors.New("entry context and name are required")
-	}
-	for _, v := range []string{e.Context, e.Name, e.Group, e.Description, e.Source.Kind, e.Source.Locator, e.Source.Path, e.Probe.Status, e.Probe.Version} {
-		if !validText(v) {
-			return errors.New("invalid library metadata")
-		}
-	}
-	for _, tag := range e.Tags {
-		if !validText(tag) {
-			return errors.New("invalid library tag")
-		}
-	}
-	if y := e.Probe.Time.UTC().Year(); !e.Probe.Time.IsZero() && (y < 0 || y > 9999) {
-		return errors.New("invalid library probe time")
-	}
-	return nil
-}
-
-func validText(value string) bool {
-	return utf8.ValidString(value) && !strings.ContainsRune(value, 0)
-}
-
-func (tx *Session) Read(e Entry) ([]byte, error) {
+func (tx *Session) Read(e catalog.Entry) ([]byte, error) {
 	if tx.err != nil {
 		return nil, tx.err
 	}
 	path := tx.store.Path(e.ID)
-	if path == "" || !validHex(e.Digest, 64) {
+	if path == "" || !catalog.ValidDigest(e.Digest) {
 		return nil, errors.New("invalid entry ID or digest")
 	}
 	if tx.db == nil {
@@ -521,7 +475,7 @@ func (tx *Session) Snapshot(path string) error {
 	return nil
 }
 
-func ReadSnapshot(path string) ([]Entry, error) {
+func ReadSnapshot(path string) ([]catalog.Entry, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return nil, err
@@ -562,18 +516,6 @@ func NewID() (string, error) {
 func Digest(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
-}
-
-func validHex(value string, size int) bool {
-	if len(value) != size {
-		return false
-	}
-	for _, c := range value {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
 }
 
 func privateFile(path string) error {

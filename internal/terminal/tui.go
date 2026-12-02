@@ -1,4 +1,4 @@
-package main
+package terminal
 
 import (
 	"errors"
@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
+	"github.com/hzhq1255/kswitch/internal/workspace"
 	"github.com/rivo/tview"
 	"golang.org/x/term"
 )
@@ -23,9 +24,9 @@ type terminalUI struct {
 	sidebar                       *tview.List
 	table                         *tview.Table
 	header, filter, details, keys *tview.TextView
-	rows, visible                 []row
+	rows, visible                 []workspace.Item
 	query, group, probeStatus     string
-	global                        string
+	globalID                      string
 	busy, compact                 bool
 	dialogKey                     func(*tcell.EventKey) *tcell.EventKey
 }
@@ -57,9 +58,9 @@ func newTerminalUI(a app) (*terminalUI, error) {
 		run   func()
 	}{
 		{"Catalog", 'l', func() { u.screen.SetFocus(u.table) }},
-		{"Import", 'a', func() { u.runCommand("Import", "import") }},
+		{"Import", 'a', u.importSources},
 		{"Refresh source", 'R', u.refreshSource},
-		{"Current context", 'c', func() { u.runCommand("Current context", "current") }},
+		{"Current context", 'c', u.currentContext},
 		{"Backup", 'b', u.backup},
 		{"Restore", 'r', u.restore},
 		{"Help", '?', u.help},
@@ -127,15 +128,15 @@ func tuiBorder(focused bool) tcell.Color {
 }
 
 func (u *terminalUI) reload() error {
-	rows, err := u.backend.catalog()
+	rows, err := u.backend.workspace.Catalog()
 	if err != nil {
 		return err
 	}
 	u.rows = rows
-	u.global = resolvedPath(u.backend.defaultPath())
+	u.globalID = u.backend.workspace.DefaultID()
 	label := u.backend.lang.text("unmanaged or unset")
 	for _, item := range rows {
-		if u.global == u.backend.store.Path(item.ID) {
+		if u.globalID == item.ID {
 			label = item.Name
 			break
 		}
@@ -145,17 +146,17 @@ func (u *terminalUI) reload() error {
 	return nil
 }
 
-func (u *terminalUI) selected() (row, bool) {
+func (u *terminalUI) selected() (workspace.Item, bool) {
 	index, _ := u.table.GetSelection()
 	if index < 1 || index > len(u.visible) {
-		return row{}, false
+		return workspace.Item{}, false
 	}
 	return u.visible[index-1], true
 }
 
 func (u *terminalUI) renderRows() {
 	previous, _ := u.selected()
-	u.visible = filterRows(u.rows, u.query, u.group, u.probeStatus)
+	u.visible = workspace.Filter(u.rows, u.query, u.group, u.probeStatus)
 	u.filter.SetText(fmt.Sprintf(u.backend.lang.text(" %d/%d contexts   Search: %s   Group: %s   Probe: %s"),
 		len(u.visible), len(u.rows), display(orDash(u.query)), display(orDash(u.group)), orDash(u.backend.lang.text(u.probeStatus))))
 	u.table.Clear().SetOffset(0, 0)
@@ -175,10 +176,10 @@ func (u *terminalUI) renderRows() {
 	}
 	for i, item := range u.visible {
 		mark := " "
-		if u.global == u.backend.store.Path(item.ID) {
+		if u.globalID == item.ID {
 			mark = "*"
 		}
-		values := []string{mark, item.Name, orDash(item.Group), u.backend.lang.text(status(item)), orDash(item.Server)}
+		values := []string{mark, item.Name, orDash(item.Group), u.backend.lang.text(item.Status()), orDash(item.Server)}
 		for col, value := range values[:columns] {
 			cell := tview.NewTableCell(tview.Escape(display(value))).SetMaxWidth(widths[col])
 			if col == columns-1 {
@@ -214,10 +215,10 @@ func (u *terminalUI) renderDetails() {
 	u.details.SetText(contextSummary(u.backend.lang, item)).ScrollToBeginning()
 }
 
-func contextSummary(lang language, item row) string {
+func contextSummary(lang language, item workspace.Item) string {
 	return fmt.Sprintf(lang.text("%s  ·  ID %s\nContext: %s  ·  User: %s  ·  Namespace: %s\nAPI: %s\nVersion: %s  ·  Probe: %s\nGroup: %s  ·  Tags: %s"),
 		display(item.Name), item.ID, display(item.Entry.Context), display(orDash(item.User)), display(orDash(item.Namespace)),
-		display(orDash(item.Server)), display(orDash(item.Probe.Version)), lang.text(status(item)),
+		display(orDash(item.Server)), display(orDash(item.Probe.Version)), lang.text(item.Status()),
 		display(orDash(item.Group)), display(orDash(strings.Join(item.Tags, ", "))))
 }
 
@@ -267,25 +268,27 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 			u.query, u.group, u.probeStatus = "", "", ""
 			u.renderRows()
 		case 'a':
-			u.runCommand("Import", "import")
+			u.importSources()
 		case 'R':
 			u.refreshSource()
 		case 'c':
-			u.runCommand("Current context", "current")
+			u.currentContext()
 		case 'b':
 			u.backup()
 		case 'r':
 			u.restore()
 		case 'e':
-			u.entryCommand("Edit", "edit")
+			u.entryAction("Edit", app.editItem)
 		case 'u':
-			u.entryCommand("Global switch", "use")
+			u.entryAction("Global switch", func(a app, item workspace.Item) error { return a.switchDefault(item.ID) })
 		case 'p':
-			u.entryCommand("Probe", "probe")
+			u.entryAction("Probe", func(a app, item workspace.Item) error {
+				return a.probeItem(item, defaultProbeTimeout)
+			})
 		case 'P':
-			u.runCommand("Probe all contexts", "probe", "--all")
+			u.run("Probe all contexts", func(a app) error { return a.probeAll(defaultProbeTimeout) })
 		case 'd':
-			u.entryCommand("Delete", "rm")
+			u.entryAction("Delete", app.removeItem)
 		default:
 			return event
 		}
@@ -329,10 +332,24 @@ func (u *terminalUI) inspect() {
 	u.message("Context details", details.String())
 }
 
-func (u *terminalUI) entryCommand(title, command string) {
+func (u *terminalUI) entryAction(title string, action func(app, workspace.Item) error) {
 	if item, ok := u.selected(); ok {
-		u.runCommand(title, command, item.ID)
+		u.run(title, func(a app) error {
+			current, err := a.workspace.Item(item.ID)
+			if err != nil {
+				return err
+			}
+			return action(a, current)
+		})
 	}
+}
+
+func (u *terminalUI) importSources() {
+	u.run("Import", func(a app) error { return a.runImport(importRequest{}) })
+}
+
+func (u *terminalUI) currentContext() {
+	u.run("Current context", func(a app) error { return a.current(false) })
 }
 
 func (u *terminalUI) refreshSource() {
@@ -340,15 +357,17 @@ func (u *terminalUI) refreshSource() {
 	if !ok {
 		return
 	}
-	source := item.Source
-	switch source.Kind {
-	case "file":
-		u.runCommand("Refresh source", "import", "--refresh", "--context", item.Entry.Context, "--", source.Locator)
-	case "ssh":
-		u.runCommand("Refresh source", "import", "--refresh", "--context", item.Entry.Context, "--ssh", source.Locator, "--remote-path", source.Path)
-	default:
+	kind := workspace.SourceKind(item.Source.Kind)
+	if kind != workspace.LocalFile && kind != workspace.SSHHost {
 		u.message("Refresh source", u.backend.lang.text("This entry has no supported import source."))
+		return
 	}
+	u.run("Refresh source", func(a app) error {
+		return a.runImport(importRequest{
+			source:   workspace.ImportSource{Kind: kind, Locator: item.Source.Locator, Path: item.Source.Path},
+			contexts: names{item.Entry.Context}, refresh: true,
+		})
+	})
 }
 
 func (u *terminalUI) restore() {
@@ -361,7 +380,7 @@ func (u *terminalUI) restore() {
 		if err != nil {
 			return err
 		}
-		return a.restore([]string{"--to", root, "--", path})
+		return a.restoreTo(path, root)
 	})
 }
 
@@ -380,10 +399,6 @@ func cancelledIfEmpty(err error) error {
 		return errCancelled
 	}
 	return err
-}
-
-func (u *terminalUI) runCommand(title string, args ...string) {
-	u.run(title, func(a app) error { return a.dispatch(args) })
 }
 
 const tuiHelp = `Tab or ←/→  Move focus between actions and catalog

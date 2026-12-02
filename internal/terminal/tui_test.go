@@ -1,4 +1,4 @@
-package main
+package terminal
 
 import (
 	"encoding/base64"
@@ -13,6 +13,7 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/hzhq1255/kswitch/internal/workspace"
 	"github.com/rivo/tview"
 )
 
@@ -84,8 +85,7 @@ func (d uiDriver) expect(parts ...string) {
 				}
 				text := string(cells[i].Runes)
 				output.WriteString(text)
-				// A wide glyph owns two terminal cells. The second cell may
-				// contain old simulation data and is not visible to the user.
+				// 宽字符占两个终端单元格。第二格可能残留旧的模拟数据，但用户看不到。
 				i += max(1, tview.TaggedStringWidth(text))
 			}
 		})
@@ -122,11 +122,10 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	data := strings.Replace(config(server.URL, "test-tui"), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1)
 	put(t, source, data+"- name: another\n  context: {cluster: cluster, user: operator}\n")
 
-	d, quit := startTestUI(t, app{home: env.home, store: env.store, lang: english})
+	d, quit := startTestUI(t, app{workspace: workspace.New(env.home, env.store), lang: english})
 	d.expect("KSwitch", "Actions", "Selected context", "bootstrap")
 
-	// Open Import with the sidebar, choose a source, and move and toggle
-	// a context with arrows and Space. No command strings are typed.
+	// 从侧栏打开导入，选择来源，再用方向键和空格选择上下文；全程不输入命令。
 	d.press(tcell.KeyLeft, tcell.KeyDown, tcell.KeyEnter)
 	d.expect("Import source", "Local kubeconfig file")
 	d.press(tcell.KeyEnter)
@@ -154,7 +153,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.expect("Saved 1 entries", "Lab entry")
 	d.press(tcell.KeyEscape)
 
-	// Search, edit metadata, probe, switch the default, then check details.
+	// 搜索、编辑元数据、探测、切换默认配置，再检查详情。
 	d.typeText("/")
 	d.expect("Search names, groups and tags")
 	d.typeText("west")
@@ -208,7 +207,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.press(tcell.KeyEscape, tcell.KeyDown)
 	d.typeText("d")
 	d.expect("Delete this entry", "Cancel")
-	d.press(tcell.KeyEnter) // Cancellation is selected by default.
+	d.press(tcell.KeyEnter) // 默认选中「取消」。
 	d.expect("2/2 contexts", "Renamed")
 	d.typeText("d")
 	d.expect("Delete this entry", "Cancel")
@@ -247,7 +246,7 @@ func TestChineseTUILocalizesWorkflowAndPreservesData(t *testing.T) {
 	}
 	source := filepath.Join(env.home, "Backup.yaml")
 	put(t, source, config("https://demo.example.invalid", "test-chinese"))
-	d, quit := startTestUI(t, app{home: env.home, store: env.store, lang: lang})
+	d, quit := startTestUI(t, app{workspace: workspace.New(env.home, env.store), lang: lang})
 	d.expect("Kubernetes 配置库", "环境列表", "配置库为空")
 	d.typeText("a")
 	d.expect("导入来源", "本地 kubeconfig 文件", "SSH 主机")
