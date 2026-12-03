@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -43,6 +44,7 @@ const SettingsFilename = "config.json"
 const (
 	dbName          = "kswitch.db"
 	configDir       = "configs"
+	configSuffix    = ".yaml"
 	maxConfigBytes  = 16 << 20
 	schemaVersion   = 1
 	applicationID   = 0x4b535743
@@ -101,10 +103,29 @@ func (s Store) Path(id string) string {
 	if !catalog.ValidID(id) {
 		return ""
 	}
-	return filepath.Join(s.Root, configDir, id+".yaml")
+	return filepath.Join(s.Root, configDir, id+configSuffix)
 }
 
-func (s Store) With(fn func(*Session) error) error {
+func (s Store) RootPath() string { return s.Root }
+
+// IDForPath 从已解析的绝对路径识别受管条目，不读取文件。
+func (s Store) IDForPath(path string) string {
+	if !filepath.IsAbs(path) {
+		return ""
+	}
+	id, ok := strings.CutSuffix(filepath.Base(path), configSuffix)
+	if !ok || s.Path(id) != path {
+		return ""
+	}
+	return id
+}
+
+// WithLock 持有库锁但不打开数据库，供与库目录发布互斥的操作使用。
+func (s Store) WithLock(fn func() error) error {
+	return s.withLock(func(Store) error { return fn() })
+}
+
+func (s Store) withLock(fn func(Store) error) error {
 	s, err := New(s.Root)
 	if err != nil {
 		return err
@@ -113,7 +134,11 @@ func (s Store) With(fn func(*Session) error) error {
 	if err := makeParents(parent); err != nil {
 		return err
 	}
-	return Lock(s.Root+".lock", func() error {
+	return Lock(s.Root+".lock", func() error { return fn(s) })
+}
+
+func (s Store) With(fn func(*Session) error) error {
+	return s.withLock(func(s Store) error {
 		tx := &Session{store: s}
 		defer func() {
 			tx.err = errors.New("library session is closed")

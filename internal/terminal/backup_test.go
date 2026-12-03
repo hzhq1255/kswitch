@@ -184,7 +184,7 @@ func TestBackupWaitsForConcurrentRefresh(t *testing.T) {
 	}
 	path := filepath.Join(env.home, "working.tar.gz")
 	snapshotResult := make(chan error, 1)
-	go func() { snapshotResult <- backup.Create(env.store, path) }()
+	go func() { snapshotResult <- backup.New().Create(env.store, path) }()
 	select {
 	case err := <-snapshotResult:
 		close(release)

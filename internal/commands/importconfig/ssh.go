@@ -1,4 +1,4 @@
-package workspace
+package importconfig
 
 import (
 	"bytes"
@@ -19,26 +19,26 @@ const DefaultRemotePath = "/root/.kube/config"
 
 var sshHost = regexp.MustCompile(`^[A-Za-z0-9_.:@%+\[\]-]+$`)
 
-func sshSource(host, remote string) (Source, error) {
+func sshSource(host, remote string) (source, error) {
 	if !sshHost.MatchString(host) || strings.HasPrefix(host, "-") {
-		return Source{}, errors.New("invalid SSH destination; use an OpenSSH host alias, address or user@host")
+		return source{}, errors.New("invalid SSH destination; use an OpenSSH host alias, address or user@host")
 	}
 	if remote == "" {
 		remote = DefaultRemotePath
 	}
 	if strings.ContainsAny(remote, "\x00\r\n") || (strings.HasPrefix(remote, "~") && !strings.HasPrefix(remote, "~/")) {
-		return Source{}, errors.New("invalid SSH path; use an absolute path or a path relative to the remote home")
+		return source{}, errors.New("invalid SSH path; use an absolute path or a path relative to the remote home")
 	}
 	remote = strings.TrimPrefix(remote, "~/")
 	remote = path.Clean(remote)
 	if remote == "." || remote == "/" {
-		return Source{}, errors.New("SSH path must specify a file")
+		return source{}, errors.New("SSH path must specify a file")
 	}
 	ssh, err := exec.LookPath("ssh")
 	if err != nil {
-		return Source{}, errors.New("OpenSSH client executable not found")
+		return source{}, errors.New("OpenSSH client executable not found")
 	}
-	source := Source{
+	source := source{
 		origin:    catalog.Source{Kind: string(SSHHost), Locator: host, Path: remote},
 		suggested: host,
 		resolve: func(command string) (string, error) {

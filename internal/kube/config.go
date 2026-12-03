@@ -187,25 +187,46 @@ func embed(label string, path *string, data *[]byte, readReference func(string) 
 }
 
 func Managed(data []byte) (Details, error) {
+	return InspectManaged(data, "")
+}
+
+// InspectManaged 校验单 context 配置及其与目录记录的对应关系。
+func InspectManaged(data []byte, expectedContext string) (Details, error) {
+	_, details, err := ParseManaged(data, expectedContext)
+	return details, err
+}
+
+func ParseManaged(data []byte, expectedContext string) (*api.Config, Details, error) {
 	config, err := Parse(data)
 	if err != nil {
-		return Details{}, err
+		return nil, Details{}, err
 	}
 	details, err := Describe(config, config.CurrentContext)
 	if err != nil {
-		return Details{}, err
+		return nil, Details{}, err
 	}
 	expectedUsers := 0
 	if details.User != "" {
 		expectedUsers = 1
 	}
 	if len(config.Contexts) != 1 || len(config.Clusters) != 1 || len(config.AuthInfos) != expectedUsers {
-		return Details{}, errors.New("managed kubeconfig must have one context and only its references")
+		return nil, Details{}, errors.New("managed kubeconfig must have one context and only its references")
 	}
-	return details, nil
+	if expectedContext != "" && details.Context != expectedContext {
+		return nil, Details{}, errors.New("managed kubeconfig context does not match its catalog entry")
+	}
+	return config, details, nil
 }
 
-func Current(defaultPath, env string) (Active, error) {
+type EffectiveLoader interface {
+	Current(defaultPath, env string) (Active, error)
+}
+
+type effectiveLoader struct{}
+
+func NewEffectiveLoader() EffectiveLoader { return effectiveLoader{} }
+
+func (effectiveLoader) Current(defaultPath, env string) (Active, error) {
 	rules := &clientcmd.ClientConfigLoadingRules{}
 	paths := []string{defaultPath}
 	if env == "" {

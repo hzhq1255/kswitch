@@ -7,10 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/hzhq1255/kswitch/internal/library"
-	"github.com/hzhq1255/kswitch/internal/workspace"
 	"golang.org/x/term"
 )
 
@@ -75,85 +73,16 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	a := app{workspace: workspace.New(home, store), out: out, console: console{in: bufio.NewReader(in), out: stderr, lang: lang},
-		terminal: isTerminal(in), lang: lang, shellWrapper: shellWrapper}
+	a := newApp(home, store)
+	a.out = out
+	a.console = console{in: bufio.NewReader(in), out: stderr, lang: lang}
+	a.terminal = isTerminal(in)
+	a.lang = lang
+	a.shellWrapper = shellWrapper
 	return a.dispatch(args)
 }
 
 func shellDataCommand(args []string) bool {
 	return (len(args) == 1 && args[0] == "__complete") ||
-		(len(args) == 2 && args[0] == "current" && args[1] == "--prompt")
-}
-
-func (a app) dispatch(args []string) error {
-	if len(args) == 0 {
-		return a.use(nil)
-	}
-	rest := args[1:]
-	switch args[0] {
-	case "use":
-		return a.use(rest)
-	case "current":
-		if len(rest) == 0 {
-			return a.current(false)
-		}
-		if len(rest) == 1 && rest[0] == "--prompt" {
-			return a.current(true)
-		}
-		return flagSyntax
-	case "ls":
-		fs := flags("ls")
-		group := fs.String("group", "", "")
-		probeStatus := fs.String("status", "", "")
-		if fs.Parse(rest) != nil {
-			return flagSyntax
-		}
-		return a.list(strings.Join(fs.Args(), " "), *group, *probeStatus)
-	case "show", "edit":
-		if len(rest) > 1 {
-			return flagSyntax
-		}
-		query := strings.Join(rest, "")
-		if args[0] == "show" {
-			return a.show(query)
-		}
-		return a.edit(query)
-	case "import":
-		return a.importCommand(rest)
-	case "probe":
-		return a.probe(rest)
-	case "rm":
-		if len(rest) > 1 {
-			return flagSyntax
-		}
-		return a.remove(strings.Join(rest, ""))
-	case "backup":
-		if len(rest) != 1 {
-			return flagSyntax
-		}
-		return a.backup(rest[0])
-	case "restore":
-		return a.restore(rest)
-	case "tui":
-		if len(rest) != 0 {
-			return flagSyntax
-		}
-		return a.tui()
-	case "__complete":
-		entries, err := a.workspace.Entries()
-		if err != nil {
-			return err
-		}
-		for _, entry := range entries {
-			fmt.Fprintf(a.out, "%s\n%s\n", entry.ID, display(entry.Name))
-		}
-		return nil
-	case "-e", "--env":
-		return a.use(args)
-	default:
-		if len(args) != 1 || strings.HasPrefix(args[0], "-") {
-			return flagSyntax
-		}
-		return a.use(args)
-	}
+		(len(args) > 0 && args[0] == "current" && promptArgs(args[1:]))
 }

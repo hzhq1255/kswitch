@@ -107,6 +107,10 @@ zsh -f tests/shell.zsh "$PWD/kswitch"
 
 测试使用临时目录、测试凭据、回环 HTTP/TLS 服务和模拟 SSH。GitHub Actions 在 Ubuntu 和 macOS 上构建并运行同一套离线测试。
 
+## 开发指南
+
+[仓库开发约定](AGENTS.md) · [架构设计](docs/architecture.md) · [编码规则](docs/coding-rules.md)
+
 ## MVP 设计与进度
 
 [需求](.agents/specs/2026-11-26-kswitch/issue.md) · [方案与验收标准](.agents/specs/2026-11-26-kswitch/plan.md) · [执行记录](.agents/specs/2026-11-26-kswitch/task.md)

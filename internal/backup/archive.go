@@ -14,16 +14,17 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
+	"strings"
 	"syscall"
 
 	"github.com/hzhq1255/kswitch/internal/catalog"
 	"github.com/hzhq1255/kswitch/internal/kube"
 	"github.com/hzhq1255/kswitch/internal/library"
-	"golang.org/x/sys/unix"
+	"github.com/hzhq1255/kswitch/internal/localfs"
 )
 
 const (
+	// 成员名属于 v1 归档格式，不随活动库布局变更。
 	database     = "kswitch.db"
 	configs      = "configs"
 	manifestName = "manifest.json"
@@ -53,7 +54,27 @@ var hashName = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 func nameFor(id string) string { return configs + "/" + id + ".yaml" }
 
-func Create(store library.Store, output string) error {
+type SnapshotSource interface {
+	WithSnapshot(func(library.SnapshotReader) error) error
+}
+
+type RestoreDestination interface {
+	SnapshotPath() string
+	ConfigPath(id string) string
+	ReadEntries() ([]catalog.Entry, error)
+	Seal([]catalog.Entry) error
+}
+
+type Archive interface {
+	Create(SnapshotSource, string) error
+	PrepareRestore(string, RestoreDestination) (Preview, error)
+}
+
+type v1Archive struct{}
+
+func New() Archive { return v1Archive{} }
+
+func (v1Archive) Create(store SnapshotSource, output string) error {
 	parent := filepath.Dir(output)
 	if _, err := os.Lstat(output); err == nil {
 		return errors.New("backup output already exists")
@@ -72,8 +93,8 @@ func Create(store library.Store, output string) error {
 	}
 	g := gzip.NewWriter(file)
 	t := tar.NewWriter(g)
-	err = store.With(func(tx *library.Session) error {
-		return writeSnapshot(store, tx, stage, t)
+	err = store.WithSnapshot(func(tx library.SnapshotReader) error {
+		return writeSnapshot(tx, stage, t)
 	})
 	if err := errors.Join(err, t.Close(), g.Close(), file.Sync(), file.Close()); err != nil {
 		return err
@@ -82,15 +103,15 @@ func Create(store library.Store, output string) error {
 	if err := os.Link(temp, output); err != nil {
 		return err
 	}
-	return syncDir(parent)
+	return localfs.SyncDirectory(parent)
 }
 
-func writeSnapshot(store library.Store, tx *library.Session, stage string, w *tar.Writer) error {
-	entries, err := tx.List()
+func writeSnapshot(tx library.SnapshotReader, stage string, w *tar.Writer) error {
+	entries, err := tx.SnapshotInventory()
 	if err != nil {
 		return err
 	}
-	dbPath := filepath.Join(stage, database)
+	dbPath := filepath.Join(stage, "snapshot")
 	if err := tx.Snapshot(dbPath); err != nil {
 		return err
 	}
@@ -108,15 +129,8 @@ func writeSnapshot(store library.Store, tx *library.Session, stage string, w *ta
 	if _, err := db.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	if err := configInventory(store, entries); err != nil {
-		return err
-	}
 	for _, item := range entries {
-		stat, err := os.Lstat(store.Path(item.ID))
-		if err != nil {
-			return err
-		}
-		description.Files = append(description.Files, record{nameFor(item.ID), stat.Size(), item.Digest})
+		description.Files = append(description.Files, record{nameFor(item.ID), item.Size, item.Digest})
 	}
 	if _, err := fileRecords(description); err != nil {
 		return err
@@ -135,12 +149,11 @@ func writeSnapshot(store library.Store, tx *library.Session, stage string, w *ta
 		return err
 	}
 	for i, entry := range entries {
-		data, err := tx.Read(entry)
+		data, err := tx.Read(entry.Entry)
 		if err != nil {
 			return err
 		}
-		details, err := kube.Managed(data)
-		if err != nil || details.Context != entry.Context {
+		if _, err := kube.InspectManaged(data, entry.Context); err != nil {
 			return errors.New("directory entry has an invalid kubeconfig")
 		}
 		rec := description.Files[i+1]
@@ -149,30 +162,6 @@ func writeSnapshot(store library.Store, tx *library.Session, stage string, w *ta
 		}
 		if err := tarFile(w, rec.Path, rec.Size, bytes.NewReader(data)); err != nil {
 			return err
-		}
-	}
-	return nil
-}
-
-func configInventory(store library.Store, entries []catalog.Entry) error {
-	files, err := os.ReadDir(filepath.Join(store.Root, configs))
-	if errors.Is(err, os.ErrNotExist) && len(entries) == 0 {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	names := make([]string, 0, len(entries))
-	for _, item := range entries {
-		names = append(names, filepath.Base(store.Path(item.ID)))
-	}
-	slices.Sort(names)
-	if len(names) != len(files) {
-		return errors.New("directory entries and credential files do not match")
-	}
-	for i, file := range files {
-		if file.Name() != names[i] {
-			return errors.New("directory entries and credential files do not match")
 		}
 	}
 	return nil
@@ -217,7 +206,7 @@ func fileRecords(description manifest) (map[string]record, error) {
 	return expected, nil
 }
 
-func unpack(input, stage string) (map[string]record, error) {
+func unpack(input string, stage RestoreDestination) (map[string]record, error) {
 	file, err := os.OpenFile(input, syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
@@ -268,7 +257,13 @@ func unpack(input, stage string) (map[string]record, error) {
 		if !exists || seen[header.Name] || rec.Size != header.Size {
 			return nil, errors.New("backup member is unexpected, duplicated or has the wrong size")
 		}
-		if err := unpackMember(reader, filepath.Join(stage, filepath.FromSlash(rec.Path)), rec.Hash); err != nil {
+		output := stage.SnapshotPath()
+		if rec.Path != database {
+			// fileRecords 已验证成员名；只将 ID 交给 library 映射到实际布局。
+			id := strings.TrimSuffix(strings.TrimPrefix(rec.Path, configs+"/"), ".yaml")
+			output = stage.ConfigPath(id)
+		}
+		if err := unpackMember(reader, output, rec.Hash); err != nil {
 			return nil, err
 		}
 		seen[header.Name] = true
@@ -305,126 +300,39 @@ func unpackMember(reader io.Reader, output, checksum string) error {
 	return nil
 }
 
-func Restore(store library.Store, input string, confirm func(Preview) error) error {
-	parent := filepath.Dir(store.Root)
-	if err := os.MkdirAll(parent, 0700); err != nil {
-		return err
-	}
-	stage, err := os.MkdirTemp(parent, ".kswitch-restore-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(stage)
-	if err := os.Mkdir(filepath.Join(stage, configs), 0700); err != nil {
-		return err
-	}
+// PrepareRestore 解包并验证归档，返回可供确认的摘要，但不检查或修改目标库。
+func (v1Archive) PrepareRestore(input string, stage RestoreDestination) (Preview, error) {
 	expected, err := unpack(input, stage)
 	if err != nil {
-		return err
+		return Preview{}, err
 	}
-	entries, err := library.ReadSnapshot(filepath.Join(stage, database))
+	entries, err := stage.ReadEntries()
 	if err != nil {
-		return fmt.Errorf("invalid SQLite snapshot: %w", err)
+		return Preview{}, fmt.Errorf("invalid SQLite snapshot: %w", err)
 	}
 	preview := Preview{Count: len(entries), Dependencies: make(map[string]int)}
 	if len(entries)+1 != len(expected) {
-		return errors.New("snapshot entries and credential files do not match")
+		return Preview{}, errors.New("snapshot entries and credential files do not match")
 	}
 	for _, item := range entries {
 		name := nameFor(item.ID)
 		if rec, exists := expected[name]; !exists || rec.Hash != item.Digest {
-			return errors.New("snapshot entry and credential checksum do not match")
+			return Preview{}, errors.New("snapshot entry and credential checksum do not match")
 		}
-		data, err := kube.ReadFile(filepath.Join(stage, filepath.FromSlash(name)))
+		data, err := kube.ReadFile(stage.ConfigPath(item.ID))
 		if err != nil {
-			return err
+			return Preview{}, err
 		}
-		detail, err := kube.Managed(data)
-		if err != nil || detail.Context != item.Context {
-			return errors.New("snapshot entry has an invalid kubeconfig")
+		detail, err := kube.InspectManaged(data, item.Context)
+		if err != nil {
+			return Preview{}, errors.New("snapshot entry has an invalid kubeconfig")
 		}
 		for _, dependency := range detail.Dependencies {
 			preview.Dependencies[dependency]++
 		}
 	}
-	if err := syncDir(filepath.Join(stage, configs)); err != nil {
-		return err
+	if err := stage.Seal(entries); err != nil {
+		return Preview{}, err
 	}
-	if err := syncDir(stage); err != nil {
-		return err
-	}
-	if err := store.With(func(tx *library.Session) error {
-		_, err := emptyTarget(store, tx)
-		return err
-	}); err != nil {
-		return err
-	}
-	if err := confirm(preview); err != nil {
-		return err
-	}
-	return store.With(func(tx *library.Session) error {
-		initialized, err := emptyTarget(store, tx)
-		if err != nil {
-			return err
-		}
-		if initialized {
-			var changes []library.Change
-			for _, entry := range entries {
-				data, err := kube.ReadFile(filepath.Join(stage, filepath.FromSlash(nameFor(entry.ID))))
-				if err != nil {
-					return err
-				}
-				changes = append(changes, library.Change{Entry: entry, Data: data})
-			}
-			return tx.Apply(changes)
-		}
-		// 原生目录重命名会拒绝非空目标；即使目标空目录已存在，也能一次发布所有文件。
-		if err := unix.Renameat(unix.AT_FDCWD, stage, unix.AT_FDCWD, store.Root); err != nil {
-			return err
-		}
-		return syncDir(parent)
-	})
-}
-
-func emptyTarget(store library.Store, tx *library.Session) (initialized bool, err error) {
-	entries, err := tx.List()
-	if err != nil {
-		return false, err
-	}
-	if len(entries) != 0 {
-		return false, errors.New("restore target library is not empty")
-	}
-	files, err := os.ReadDir(store.Root)
-	if errors.Is(err, os.ErrNotExist) || (err == nil && len(files) == 0) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	for i, file := range files {
-		if file.Name() == library.SettingsFilename && file.Type().IsRegular() {
-			// 在原目录内通过事务恢复。即使数据库尚未创建，也要保留用户设置。
-			if len(files) == 1 {
-				return true, nil
-			}
-			files = slices.Delete(files, i, i+1)
-			break
-		}
-	}
-	if len(files) != 2 || files[0].Name() != configs || !files[0].IsDir() || files[1].Name() != database || !files[1].Type().IsRegular() {
-		return false, errors.New("restore target directory contains existing files")
-	}
-	if err := configInventory(store, nil); err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
-func syncDir(path string) error {
-	dir, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return dir.Sync()
+	return preview, nil
 }

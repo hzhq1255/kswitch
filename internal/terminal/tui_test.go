@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,9 +14,14 @@ import (
 
 	"github.com/gdamore/tcell/v2"
 	"github.com/hzhq1255/kswitch/internal/library"
-	"github.com/hzhq1255/kswitch/internal/workspace"
 	"github.com/rivo/tview"
 )
+
+func testApp(env sandbox, lang language) app {
+	a := newApp(env.home, env.store)
+	a.lang = lang
+	return a
+}
 
 type uiDriver struct {
 	t      *testing.T
@@ -122,7 +128,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	data := strings.Replace(config(server.URL, "test-tui"), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1)
 	put(t, source, data+"- name: another\n  context: {cluster: cluster, user: operator}\n")
 
-	d, quit := startTestUI(t, app{workspace: workspace.New(env.home, env.store), lang: english})
+	d, quit := startTestUI(t, testApp(env, english))
 	d.expect("KSwitch", "Actions", "Selected context", "bootstrap")
 
 	// 从侧栏打开导入，选择来源，再用方向键和空格选择上下文；全程不输入命令。
@@ -185,14 +191,23 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.press(tcell.KeyEnter)
 	d.expect("Backup saved")
 	d.press(tcell.KeyEscape)
-	d.typeText("r")
-	d.expect("Backup input path")
-	d.typeText(bundle)
+	previewRestore := func() {
+		d.typeText("r")
+		d.expect("Backup input path")
+		d.typeText(bundle)
+		d.press(tcell.KeyEnter)
+		d.expect("Destination library")
+		d.typeText(restored)
+		d.press(tcell.KeyEnter)
+		d.expect("Restore preview", "Entries: 2", "Cancel")
+	}
+	previewRestore()
 	d.press(tcell.KeyEnter)
-	d.expect("Destination library")
-	d.typeText(restored)
-	d.press(tcell.KeyEnter)
-	d.expect("Restore preview", "Entries: 2")
+	d.expect("/ Search")
+	if _, err := os.Stat(restored); !os.IsNotExist(err) {
+		t.Fatalf("cancelling at the restore preview published the library: %v", err)
+	}
+	previewRestore()
 	d.typeText("y")
 	d.expect("Restored library")
 	d.press(tcell.KeyEscape)
@@ -206,7 +221,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.expect("Global default: bootstrap")
 	d.press(tcell.KeyEscape, tcell.KeyDown)
 	d.typeText("d")
-	d.expect("Delete this entry", "Cancel")
+	d.expect("Delete Renamed", "Global default: not referenced", "Delete this entry", "Cancel")
 	d.press(tcell.KeyEnter) // 默认选中「取消」。
 	d.expect("2/2 contexts", "Renamed")
 	d.typeText("d")
@@ -237,6 +252,143 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	t.Fatal("restored catalog did not contain the TUI edit and probe")
 }
 
+func TestTUIImportAndSourceRefreshWaitForConfirmation(t *testing.T) {
+	env := isolate(t)
+	source := filepath.Join(env.home, "source.yaml")
+	put(t, source, config("https://before.example.invalid", "test-before"))
+	invoke(t, "y\n", "import", "--no-edit", "--name", "Existing entry", source)
+	original := entries(t, env.store)[0]
+	candidate := filepath.Join(env.home, "candidate.yaml")
+	put(t, candidate, config("https://other.example.invalid", "test-other"))
+
+	d, quit := startTestUI(t, testApp(env, english))
+	d.expect("Existing entry")
+	d.typeText("a")
+	d.expect("Import source")
+	d.press(tcell.KeyEnter)
+	d.expect("Local kubeconfig path")
+	d.typeText(candidate)
+	d.press(tcell.KeyEnter)
+	d.expect("Management info", "candidate")
+	d.press(tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyTab, tcell.KeyEnter)
+	d.expect("Import preview", "add: candidate", "Cancel")
+	d.press(tcell.KeyEnter)
+	d.expect("/ Search")
+	if got := entries(t, env.store); len(got) != 1 || got[0].ID != original.ID {
+		t.Fatalf("import cancellation did not preserve the original catalog")
+	}
+
+	put(t, source, config("https://after.example.invalid", "test-after"))
+	d.typeText("R")
+	d.expect("Import preview", "refresh: Existing entry", "https://after.example.invalid", "Cancel")
+	d.press(tcell.KeyEscape)
+	d.expect("/ Search")
+	if got := entries(t, env.store)[0]; got.Digest != original.Digest {
+		t.Fatal("refresh changed the configuration before confirmation")
+	}
+	d.typeText("R")
+	d.expect("Import preview", "refresh: Existing entry", "Write the previewed changes")
+	d.press(tcell.KeyDown, tcell.KeyEnter)
+	d.expect("Saved 1 entries")
+	d.press(tcell.KeyEscape)
+	quit()
+	if got := entries(t, env.store); len(got) != 1 || got[0].ID != original.ID ||
+		got[0].Digest == original.Digest || got[0].Name != original.Name {
+		t.Fatal("confirmed refresh did not replace only the selected entry's configuration")
+	}
+}
+
+func TestTUIProbeCancellationReachesRequest(t *testing.T) {
+	env := isolate(t)
+	started, cancelled, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/version" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		close(started)
+		select {
+		case <-r.Context().Done():
+			close(cancelled)
+		case <-release:
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+	source := filepath.Join(env.home, "probe.yaml")
+	put(t, source, config(server.URL, "test-cancelled-probe"))
+	invoke(t, "y\n", "import", "--no-edit", source)
+
+	d, quit := startTestUI(t, testApp(env, english))
+	d.expect("not probed")
+	d.typeText("P")
+	d.expect("Esc Cancel operation")
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("probe request did not start")
+	}
+	d.press(tcell.KeyCtrlC)
+	select {
+	case <-cancelled:
+	case <-time.After(3 * time.Second):
+		t.Fatal("probe request did not receive cancellation")
+	}
+	d.expect("/ Search", "not probed")
+	quit()
+	if got := entries(t, env.store)[0]; !got.Probe.Time.IsZero() {
+		t.Fatal("cancelled probe was persisted")
+	}
+}
+
+func TestTUISSHImportCancellationStopsRead(t *testing.T) {
+	env := isolate(t)
+	source := filepath.Join(env.home, "input.yaml")
+	put(t, source, strings.Replace(config("https://other.example.invalid", "test-remote"),
+		`token: "test-remote"`, `tokenFile: token.txt`, 1))
+	bin := filepath.Join(env.home, "bin")
+	ssh := filepath.Join(bin, "ssh")
+	put(t, ssh, `#!/bin/sh
+case "$*" in
+  *token.txt*) : > "$SSH_STARTED"; exec /bin/sleep 30 ;;
+  *) exec /bin/cat "$SSH_SOURCE" ;;
+esac
+`)
+	if err := os.Chmod(ssh, 0700); err != nil {
+		t.Fatal(err)
+	}
+	started := filepath.Join(env.home, "ssh-started")
+	t.Setenv("PATH", bin)
+	t.Setenv("SSH_SOURCE", source)
+	t.Setenv("SSH_STARTED", started)
+
+	d, quit := startTestUI(t, testApp(env, english))
+	d.expect("The library is empty")
+	d.typeText("a")
+	d.expect("Import source", "SSH host")
+	d.press(tcell.KeyDown, tcell.KeyDown, tcell.KeyEnter)
+	d.expect("SSH alias")
+	d.typeText("mock-ssh")
+	d.press(tcell.KeyEnter)
+	d.expect("Remote kubeconfig path")
+	d.press(tcell.KeyEnter)
+	d.expect("Esc Cancel operation")
+	for deadline := time.Now().Add(3 * time.Second); ; {
+		if _, err := os.Stat(started); err == nil {
+			break
+		} else if !os.IsNotExist(err) || time.Now().After(deadline) {
+			t.Fatalf("SSH did not start reading the reference: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	d.press(tcell.KeyEscape)
+	d.expect("/ Search", "The library is empty")
+	quit()
+	if got := entries(t, env.store); len(got) != 0 {
+		t.Fatal("cancelled SSH import wrote to the library")
+	}
+}
+
 func TestChineseTUILocalizesWorkflowAndPreservesData(t *testing.T) {
 	env := isolate(t)
 	put(t, env.settingsPath, defaultSettings)
@@ -246,7 +398,7 @@ func TestChineseTUILocalizesWorkflowAndPreservesData(t *testing.T) {
 	}
 	source := filepath.Join(env.home, "Backup.yaml")
 	put(t, source, config("https://demo.example.invalid", "test-chinese"))
-	d, quit := startTestUI(t, app{workspace: workspace.New(env.home, env.store), lang: lang})
+	d, quit := startTestUI(t, testApp(env, lang))
 	d.expect("Kubernetes 配置库", "环境列表", "配置库为空")
 	d.typeText("a")
 	d.expect("导入来源", "本地 kubeconfig 文件", "SSH 主机")

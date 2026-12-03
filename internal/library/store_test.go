@@ -137,6 +137,25 @@ func TestStorageRejectsBadFilesAndSnapshots(t *testing.T) {
 	}
 }
 
+func TestIDForPathRequiresExactLibraryLayout(t *testing.T) {
+	s := storeFor(t, filepath.Join(t.TempDir(), "library"))
+	const id = "00000000000000000000000000000001"
+	path := s.Path(id)
+	if got := s.IDForPath(path); got != id {
+		t.Fatalf("IDForPath(%q) = %q, want %q", path, got, id)
+	}
+	for _, invalid := range []string{
+		"", filepath.Base(path), path + ".bak",
+		filepath.Join(s.Root, filepath.Base(path)),
+		filepath.Join(s.Root, configDir, "invalid.yaml"),
+		filepath.Join(s.Root, configDir) + "/../" + configDir + "/" + filepath.Base(path),
+	} {
+		if got := s.IDForPath(invalid); got != "" {
+			t.Errorf("IDForPath(%q) = %q, want empty", invalid, got)
+		}
+	}
+}
+
 func TestStorageSnapshotAndWriterShareLock(t *testing.T) {
 	parent := t.TempDir()
 	s := storeFor(t, filepath.Join(parent, "library"))

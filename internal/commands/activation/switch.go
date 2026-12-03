@@ -1,4 +1,4 @@
-package workspace
+package activation
 
 import (
 	"errors"
@@ -10,24 +10,52 @@ import (
 	"github.com/hzhq1255/kswitch/internal/kube"
 	"github.com/hzhq1255/kswitch/internal/library"
 	"github.com/hzhq1255/kswitch/internal/localfs"
+	"github.com/hzhq1255/kswitch/internal/managed"
 )
 
-func validatedEntry(tx *library.Session, id string) (catalog.Entry, error) {
-	entry, err := find(tx, id)
+// Environment 是切换、实际生效配置读取及安全删除共用的能力。
+type Environment interface {
+	Current(string) (Current, error)
+	ReadActive(string) (kube.Active, *catalog.Entry, error)
+	DefaultID() string
+	ShellPath(string) (string, error)
+	SwitchDefault(string) (catalog.Entry, error)
+	PlanRemoval(id, env string) (RemovalPlan, error)
+}
+
+type activationStore interface {
+	Path(string) string
+	IDForPath(string) string
+	InTransaction(func(library.Transaction) error) error
+}
+
+func New(home string, store activationStore) Environment {
+	return activation{
+		store: store, loader: kube.NewEffectiveLoader(),
+		defaultConfig: filepath.Join(home, ".kube", "config"),
+		guard:         filepath.Join(home, ".kswitch-default.guard"),
+	}
+}
+
+// activation 管理全局默认入口以及调用方实际生效的配置。
+type activation struct {
+	store                activationStore
+	loader               kube.EffectiveLoader
+	defaultConfig, guard string
+}
+
+func validatedEntry(tx library.Transaction, id string) (catalog.Entry, error) {
+	entry, err := managed.Find(tx, id)
 	if err != nil {
 		return catalog.Entry{}, err
 	}
-	data, err := tx.Read(entry)
-	if err != nil {
-		return catalog.Entry{}, err
-	}
-	_, err = kube.Managed(data)
+	_, err = managed.Inspect(tx, entry)
 	return entry, err
 }
 
-func (w Workspace) ShellPath(id string) (string, error) {
+func (w activation) ShellPath(id string) (string, error) {
 	path := w.store.Path(id)
-	err := w.store.With(func(tx *library.Session) error {
+	err := w.store.InTransaction(func(tx library.Transaction) error {
 		if _, err := validatedEntry(tx, id); err != nil {
 			return err
 		}
@@ -39,9 +67,9 @@ func (w Workspace) ShellPath(id string) (string, error) {
 	return path, err
 }
 
-func (w Workspace) SwitchDefault(id string) (entry catalog.Entry, err error) {
+func (w activation) SwitchDefault(id string) (entry catalog.Entry, err error) {
 	err = w.defaultLock(func() error {
-		return w.store.With(func(tx *library.Session) error {
+		return w.store.InTransaction(func(tx library.Transaction) error {
 			entry, err = validatedEntry(tx, id)
 			if err != nil {
 				return err
@@ -139,21 +167,15 @@ func samePath(first, second string) bool {
 	return origin != "" && origin == resolvedPath(second)
 }
 
-func (w Workspace) managedOrigin(path string) string {
-	origin := resolvedPath(path)
-	if filepath.Dir(origin) != filepath.Join(w.store.Root, "configs") || filepath.Ext(origin) != ".yaml" {
-		return ""
-	}
-	id := strings.TrimSuffix(filepath.Base(origin), ".yaml")
-	if w.store.Path(id) != origin {
-		return ""
-	}
-	return id
+func (w activation) managedOrigin(path string) string {
+	return w.store.IDForPath(resolvedPath(path))
 }
+
+func (w activation) DefaultID() string { return w.managedOrigin(w.defaultPath()) }
 
 // 在同一个快照中读取实际生效的配置并识别所属条目。
 // 全局锁防止软链接切换，库锁保证 client-go 读取受管路径前完成事务恢复。
-func (w Workspace) active(env string) (active kube.Active, managed *catalog.Entry, err error) {
+func (w activation) ReadActive(env string) (active kube.Active, managed *catalog.Entry, err error) {
 	err = w.defaultLock(func() error {
 		sources := []string{w.defaultPath()}
 		if env != "" {
@@ -167,11 +189,11 @@ func (w Workspace) active(env string) (active kube.Active, managed *catalog.Entr
 			}
 		}
 		if !mayUseLibrary {
-			active, err = kube.Current(w.defaultPath(), env)
+			active, err = w.loader.Current(w.defaultPath(), env)
 			return err
 		}
-		return w.store.With(func(tx *library.Session) error {
-			active, err = kube.Current(w.defaultPath(), env)
+		return w.store.InTransaction(func(tx library.Transaction) error {
+			active, err = w.loader.Current(w.defaultPath(), env)
 			if err != nil {
 				return err
 			}
@@ -184,11 +206,9 @@ func (w Workspace) active(env string) (active kube.Active, managed *catalog.Entr
 					return nil
 				}
 			}
-			item, lookupErr := find(tx, id)
-			if lookupErr == nil {
-				if _, readErr := tx.Read(item); readErr == nil {
-					managed = &item
-				}
+			item, checkErr := validatedEntry(tx, id)
+			if checkErr == nil && active.Details.Context == item.Context {
+				managed = &item
 			}
 			return nil
 		})
@@ -203,8 +223,8 @@ type Current struct {
 	Managed                                  *catalog.Entry
 }
 
-func (w Workspace) Current(env string) (Current, error) {
-	active, entry, err := w.active(env)
+func (w activation) Current(env string) (Current, error) {
+	active, entry, err := w.ReadActive(env)
 	if err != nil {
 		return Current{}, err
 	}
@@ -218,9 +238,9 @@ func (w Workspace) Current(env string) (Current, error) {
 	return result, nil
 }
 
-func (w Workspace) defaultPath() string { return filepath.Join(w.home, ".kube", "config") }
+func (w activation) defaultPath() string { return w.defaultConfig }
 
-func (w Workspace) defaultLock(fn func() error) error {
+func (w activation) defaultLock(fn func() error) error {
 	// 全局锁不使用库锁的 .lock 后缀，避免路径重合。
-	return library.Lock(filepath.Join(w.home, ".kswitch-default.guard"), fn)
+	return library.Lock(w.guard, fn)
 }

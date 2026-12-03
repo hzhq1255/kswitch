@@ -19,12 +19,14 @@ func TestUnsafeRestoreMembersAreRejectedBeforePreview(t *testing.T) {
 		record   record
 		member   string
 		typeflag byte
+		mode     os.FileMode
 		want     string
 	}{
-		{"traversal", record{"../escape", 3, library.Digest([]byte("abc"))}, "../escape", tar.TypeReg, "invalid path"},
-		{"symlink", record{database, 3, library.Digest([]byte("abc"))}, database, tar.TypeSymlink, "invalid member"},
-		{"mismatch", record{database, 3, library.Digest([]byte("def"))}, database, tar.TypeReg, "checksum mismatch"},
-		{"invalid database", record{database, 3, library.Digest([]byte("abc"))}, database, tar.TypeReg, "invalid SQLite snapshot"},
+		{"traversal", record{"../escape", 3, library.Digest([]byte("abc"))}, "../escape", tar.TypeReg, 0600, "invalid path"},
+		{"symlink", record{database, 3, library.Digest([]byte("abc"))}, database, tar.TypeSymlink, 0600, "invalid member"},
+		{"mismatch", record{database, 3, library.Digest([]byte("def"))}, database, tar.TypeReg, 0600, "checksum mismatch"},
+		{"invalid database", record{database, 3, library.Digest([]byte("abc"))}, database, tar.TypeReg, 0600, "invalid SQLite snapshot"},
+		{"public archive", record{database, 3, library.Digest([]byte("abc"))}, database, tar.TypeReg, 0644, "regular private file"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -55,50 +57,25 @@ func TestUnsafeRestoreMembersAreRejectedBeforePreview(t *testing.T) {
 			if err := os.WriteFile(input, output.Bytes(), 0600); err != nil {
 				t.Fatal(err)
 			}
+			if err := os.Chmod(input, tc.mode); err != nil {
+				t.Fatal(err)
+			}
 			target, err := library.New(filepath.Join(dir, "target"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			called := false
-			err = Restore(target, input, func(Preview) error {
-				called = true
-				return nil
-			})
-			if err == nil || !strings.Contains(err.Error(), tc.want) || called {
-				t.Fatalf("restore result: %v, preview called: %t", err, called)
+			stage, err := target.NewRestoreStage()
+			if err != nil {
+				t.Fatal(err)
+			}
+			preview, err := New().PrepareRestore(input, stage)
+			stage.Close()
+			if err == nil || !strings.Contains(err.Error(), tc.want) || preview.Dependencies != nil {
+				t.Fatalf("restore result: %v, preview: %+v", err, preview)
 			}
 			if files, err := os.ReadDir(dir); err != nil || len(files) != 1 || files[0].Name() != "archive.tar.gz" {
 				t.Fatalf("invalid archive left files: %v %v", files, err)
 			}
 		})
-	}
-}
-
-func TestRestoreRechecksDestinationAfterConfirmation(t *testing.T) {
-	dir := t.TempDir()
-	source, err := library.New(filepath.Join(dir, "source"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	target, err := library.New(filepath.Join(dir, "target"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	input := filepath.Join(dir, "archive.tar.gz")
-	if err := Create(source, input); err != nil {
-		t.Fatal(err)
-	}
-	duringPrompt := filepath.Join(target.Root, "user-file")
-	err = Restore(target, input, func(Preview) error {
-		if err := os.Mkdir(target.Root, 0700); err != nil {
-			return err
-		}
-		return os.WriteFile(duringPrompt, []byte("keep"), 0600)
-	})
-	if err == nil || !strings.Contains(err.Error(), "existing files") {
-		t.Fatalf("restore did not check target again: %v", err)
-	}
-	if files, err := os.ReadDir(target.Root); err != nil || len(files) != 1 || files[0].Name() != "user-file" {
-		t.Fatalf("restore altered target: %v %v", files, err)
 	}
 }

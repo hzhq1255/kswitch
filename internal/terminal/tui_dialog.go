@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -253,7 +254,7 @@ func addSuggestions(field *tview.InputField, values []string, tags bool) {
 	})
 }
 
-// 后台任务复用 CLI 的操作。只有事件循环绘制弹窗；后台任务等待结果时不持有库锁。
+// 只有事件循环绘制弹窗；后台任务等待结果时不持有库锁。
 func interact[T any](u *terminalUI, show func(func(T, error))) (T, error) {
 	type reply struct {
 		value T
@@ -267,70 +268,106 @@ func interact[T any](u *terminalUI, show func(func(T, error))) (T, error) {
 	return result.value, result.err
 }
 
+func (u *terminalUI) ask(prompt string) (string, error) {
+	return interact(u, func(done func(string, error)) {
+		u.input(strings.TrimSpace(prompt), "", done)
+	})
+}
+
+func (u *terminalUI) confirm(title, text, question string) error {
+	accepted, err := interact(u, func(done func(bool, error)) {
+		u.confirmDialog(title, strings.TrimSpace(text), u.backend.lang.text(question), done)
+	})
+	if err != nil {
+		return err
+	}
+	if !accepted {
+		return errCancelled
+	}
+	return nil
+}
+
+func (u *terminalUI) editMetadata(context string, metadata *catalog.Metadata, values suggestions) error {
+	edited, err := interact(u, func(done func(catalog.Metadata, error)) {
+		u.metadataDialog(context, *metadata, values, done)
+	})
+	if err == nil {
+		*metadata = edited
+	}
+	return err
+}
+
 func (u *terminalUI) run(title string, operation func(app) error) {
-	u.busy = true
-	u.keys.SetText(" " + u.backend.lang.text(title) + " …")
-	go func() {
+	u.runTask(title, func() (string, error) {
 		var output bytes.Buffer
 		a := u.backend
 		a.out = &output
 		a.terminal = false // 不在 TUI 的备用屏幕中启动 fzf。
 		a.console = console{
-			out: &output,
-			askFunc: func(prompt string) (string, error) {
-				return interact(u, func(done func(string, error)) {
-					u.input(strings.TrimSpace(prompt), "", done)
-				})
-			},
-			confirmFunc: func(question string) error {
-				text := strings.TrimSpace(output.String())
-				accepted, err := interact(u, func(done func(bool, error)) {
-					u.confirmDialog(title, text, question, done)
-				})
-				if err != nil {
-					return err
-				}
-				if !accepted {
-					return errCancelled
-				}
-				output.Reset()
-				return nil
-			},
-			pickFunc: func(title string, labels []string) (int, error) {
-				return interact(u, func(done func(int, error)) { u.pickDialog(title, labels, done) })
-			},
-			contextsFunc: func(source string, contexts []contextOption) ([]string, error) {
-				return interact(u, func(done func([]string, error)) { u.contextDialog(source, contexts, done) })
-			},
-			metadataFunc: func(context string, metadata *catalog.Metadata, values suggestions) error {
-				edited, err := interact(u, func(done func(catalog.Metadata, error)) {
-					u.metadataDialog(context, *metadata, values, done)
-				})
-				if err == nil {
-					*metadata = edited
-				}
-				return err
-			},
+			out:          &output,
+			askFunc:      u.ask,
+			confirmFunc:  func(question string) error { return u.confirm(title, "", question) },
+			metadataFunc: u.editMetadata,
 		}
 		err := operation(a)
+		return output.String(), err
+	})
+}
+
+func (u *terminalUI) runTask(title string, operation func() (string, error)) {
+	u.busy = true
+	u.renderBusy(title)
+	go func() {
+		text, err := operation()
 		u.screen.QueueUpdateDraw(func() {
 			u.busy = false
 			u.renderKeys()
 			if errors.Is(err, errCancelled) {
 				return
 			}
-			text := strings.TrimSpace(output.String())
-			err = a.lang.localize(err)
+			cancelled := errors.Is(err, context.Canceled)
+			if cancelled {
+				text, err = "", nil
+			}
+			text = strings.TrimSpace(text)
+			lang := u.backend.lang
+			err = lang.localize(err)
 			if reloadErr := u.reload(); reloadErr != nil {
-				err = errors.Join(err, a.lang.localize(reloadErr))
+				err = errors.Join(err, lang.localize(reloadErr))
 			}
 			if err != nil {
 				text += fmt.Sprintf("\n\n%s", display(err.Error()))
+			} else if cancelled {
+				return
 			}
 			if text == "" {
-				text = a.lang.text("Done.")
+				text = lang.text("Done.")
 			}
 			u.message(title, strings.TrimSpace(text))
 		})
 	}()
+}
+
+func (u *terminalUI) renderBusy(title string) {
+	text := " " + u.backend.lang.text(title) + " …"
+	if u.cancelBusy != nil {
+		text += u.backend.lang.text("  Esc Cancel operation")
+	}
+	u.keys.SetText(text)
+}
+
+// 用例决定取消是否早于提交，不覆盖已经完成的结果。
+func (u *terminalUI) cancellable(title string, operation func(context.Context) error) error {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	u.screen.QueueUpdateDraw(func() {
+		u.cancelBusy = cancel
+		u.renderBusy(title)
+	})
+	err := operation(ctx)
+	u.screen.QueueUpdateDraw(func() {
+		u.cancelBusy = nil
+		u.renderBusy(title)
+	})
+	return err
 }

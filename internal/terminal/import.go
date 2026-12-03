@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/hzhq1255/kswitch/internal/catalog"
-	"github.com/hzhq1255/kswitch/internal/workspace"
+	"github.com/hzhq1255/kswitch/internal/commands/importconfig"
 )
 
 type names []string
@@ -21,7 +22,7 @@ func (n *names) Set(value string) error {
 }
 
 type importRequest struct {
-	source      workspace.ImportSource
+	source      importconfig.ImportSource
 	metadata    catalog.Metadata
 	contexts    names
 	all, noEdit bool
@@ -49,11 +50,11 @@ func (a app) importCommand(args []string) error {
 	}
 	switch {
 	case *legacy:
-		request.source.Kind = workspace.LegacyFiles
+		request.source.Kind = importconfig.LegacyFiles
 	case *host != "":
-		request.source.Kind, request.source.Locator = workspace.SSHHost, *host
+		request.source.Kind, request.source.Locator = importconfig.SSHHost, *host
 	case fs.Arg(0) != "":
-		request.source.Kind, request.source.Locator = workspace.LocalFile, fs.Arg(0)
+		request.source.Kind, request.source.Locator = importconfig.LocalFile, fs.Arg(0)
 	}
 	request.metadata.Tags = parseTags(*tags)
 	return a.runImport(request)
@@ -67,36 +68,26 @@ func (a app) runImport(request importRequest) error {
 		}
 		request.source = source
 	}
-	draft, problems, err := a.collectImport(request)
+	draft, problems, err := collectImport(context.Background(), a.importer, request.source, request.metadata,
+		importSelection{names: request.contexts, all: request.all, choose: a.chooseContexts})
 	if err != nil {
 		return err
 	}
-	plan, existing, err := a.workspace.PlanImport(draft, request.refresh)
+	plan, existing, err := a.importer.PlanImport(draft, request.refresh)
 	if err != nil {
 		return err
 	}
 	tr := a.lang.text
 	if !request.noEdit {
-		var values suggestions
-		for _, metadata := range existing {
-			values.add(metadata)
-		}
-		for i, item := range plan.Items() {
-			if item.Action != catalog.ImportAdd {
-				continue
-			}
-			fmt.Fprintf(a.console.out, tr("\nManagement info for %s\n"), display(item.Context))
-			metadata := item.Metadata
-			if err := a.form(item.Context, &metadata, values); err != nil {
-				return err
-			}
-			if err := plan.EditNew(i, metadata); err != nil {
-				return err
-			}
-			values.add(metadata)
+		if err := editImport(plan, existing, func(context string, metadata *catalog.Metadata, values suggestions) error {
+			fmt.Fprintf(a.console.out, tr("\nManagement info for %s\n"), display(context))
+			return a.form(context, metadata, values)
+		}); err != nil {
+			return err
 		}
 	}
-	if !a.renderImport(plan.Items(), problems) {
+	writeImportPreview(a.console.out, a.lang, plan.Items(), problems)
+	if !plan.HasChanges() {
 		if len(problems) > 0 {
 			return errors.New("no valid changes to import")
 		}
@@ -113,25 +104,40 @@ func (a app) runImport(request importRequest) error {
 	return err
 }
 
-func (a app) collectImport(request importRequest) (workspace.ImportDraft, []workspace.ImportProblem, error) {
-	var draft workspace.ImportDraft
-	sources, err := a.workspace.ImportSources(request.source)
+type importSelection struct {
+	names  []string
+	all    bool
+	choose func(string, []importconfig.SourceContext) ([]string, error)
+}
+
+type importSourceLister interface {
+	ImportSources(importconfig.ImportSource) ([]importconfig.Source, error)
+}
+
+func collectImport(ctx context.Context, importer importSourceLister, input importconfig.ImportSource, metadata catalog.Metadata, selection importSelection) (importconfig.ImportDraft, []importconfig.ImportProblem, error) {
+	draft := importconfig.NewImportDraft()
+	sources, err := importer.ImportSources(input)
 	if err != nil {
 		return draft, nil, err
 	}
-	ctx := context.Background()
-	var problems []workspace.ImportProblem
+	var problems []importconfig.ImportProblem
 	for _, source := range sources {
+		if err := ctx.Err(); err != nil {
+			return draft, nil, err
+		}
 		opened, err := source.Open(ctx)
+		if cancelled := ctx.Err(); cancelled != nil {
+			return draft, nil, cancelled
+		}
 		if err != nil {
-			problems = append(problems, workspace.ImportProblem{Source: source.Label(), Err: err})
+			problems = append(problems, importconfig.ImportProblem{Source: source.Label(), Err: err})
 			continue
 		}
-		contexts := request.contexts
+		contexts := selection.names
 		if len(contexts) == 0 {
 			options := opened.Contexts()
-			if !request.all && len(options) > 1 {
-				contexts, err = a.chooseContexts(source.Label(), options)
+			if !selection.all && len(options) > 1 {
+				contexts, err = selection.choose(source.Label(), options)
 				if err != nil {
 					return draft, nil, err
 				}
@@ -141,13 +147,34 @@ func (a app) collectImport(request importRequest) (workspace.ImportDraft, []work
 				}
 			}
 		}
-		problems = append(problems, draft.Add(ctx, opened, contexts, request.metadata)...)
+		problems = append(problems, draft.Add(ctx, opened, contexts, metadata)...)
 	}
-	return draft, problems, nil
+	return draft, problems, ctx.Err()
 }
 
-func (a app) renderImport(items []workspace.ImportItem, problems []workspace.ImportProblem) bool {
-	tr := a.lang.text
+func editImport(plan importconfig.ImportPlan, existing []catalog.Metadata, edit func(string, *catalog.Metadata, suggestions) error) error {
+	var values suggestions
+	for _, metadata := range existing {
+		values.add(metadata)
+	}
+	for i, item := range plan.Items() {
+		if item.Action != catalog.ImportAdd {
+			continue
+		}
+		metadata := item.Metadata
+		if err := edit(item.Context, &metadata, values); err != nil {
+			return err
+		}
+		if err := plan.EditNew(i, metadata); err != nil {
+			return err
+		}
+		values.add(metadata)
+	}
+	return nil
+}
+
+func writeImportPreview(out io.Writer, lang language, items []importconfig.ImportItem, problems []importconfig.ImportProblem) {
+	tr := lang.text
 	actions := [...]string{
 		catalog.ImportAdd: "add", catalog.ImportSkip: "skip",
 		catalog.ImportRefresh: "refresh", catalog.ImportUnchanged: "unchanged",
@@ -160,64 +187,63 @@ func (a app) renderImport(items []workspace.ImportItem, problems []workspace.Imp
 		catalog.ImportKeepMetadata:      "keep ID and management info:",
 		catalog.ImportRequiresRefresh:   "source changed; use --refresh for",
 	}
-	fmt.Fprintln(a.console.out, "\n"+tr("Import preview"))
+	fmt.Fprintln(out, "\n"+tr("Import preview"))
 	for _, problem := range problems {
 		label := problem.Source
 		if problem.Context != "" {
 			label += " [" + problem.Context + "]"
 		}
-		fmt.Fprintln(a.console.out, tr("invalid:"), display(label+": "+a.lang.localize(problem.Err).Error()))
+		fmt.Fprintln(out, tr("invalid:"), display(label+": "+lang.localize(problem.Err).Error()))
 	}
-	hasChanges := false
 	for _, item := range items {
 		reason := tr(reasons[item.Reason])
 		if item.ExistingID != "" {
 			reason += " " + item.ExistingID
 		}
-		fmt.Fprintf(a.console.out, "%s: %s [%s] | %s | %s", tr(actions[item.Action]),
+		fmt.Fprintf(out, "%s: %s [%s] | %s | %s", tr(actions[item.Action]),
 			display(item.Metadata.Name), display(item.Context), display(item.Server), reason)
 		if item.Action == catalog.ImportAdd && item.ExistingServer {
-			fmt.Fprint(a.console.out, " | "+tr("API Server also used by an existing entry"))
+			fmt.Fprint(out, " | "+tr("API Server also used by an existing entry"))
 		}
 		if len(item.Dependencies) > 0 {
-			fmt.Fprintf(a.console.out, tr(" | dependencies: %s"), a.lang.dependencies(item.Dependencies))
+			fmt.Fprintf(out, tr(" | dependencies: %s"), lang.dependencies(item.Dependencies))
 		}
-		fmt.Fprintln(a.console.out)
-		hasChanges = hasChanges || item.Action == catalog.ImportAdd || item.Action == catalog.ImportRefresh
+		fmt.Fprintln(out)
 	}
-	return hasChanges
 }
 
-func (a app) sourcePrompt() (workspace.ImportSource, error) {
-	tr := a.lang.text
-	var answer string
-	var err error
-	if a.console.pickFunc != nil {
-		var index int
-		index, err = a.console.pickFunc("Import source", []string{tr("Local kubeconfig file"), tr("Legacy ~/.kube/config-* files"), tr("SSH host")})
-		if err == nil {
-			answer = []string{"local", "legacy", "ssh"}[index]
-		}
-	} else {
-		answer, err = a.console.ask(tr("Source: [1] local file, [2] old config-* files, [3] SSH, [q] cancel: "))
-	}
+func (a app) sourcePrompt() (importconfig.ImportSource, error) {
+	answer, err := a.console.ask(a.lang.text("Source: [1] local file, [2] old config-* files, [3] SSH, [q] cancel: "))
 	if err != nil {
-		return workspace.ImportSource{}, err
+		return importconfig.ImportSource{}, err
 	}
-	var source workspace.ImportSource
+	var kind importconfig.SourceKind
 	switch answer {
 	case "1", "local":
-		source.Kind = workspace.LocalFile
-		source.Locator, err = a.console.ask(tr("Local kubeconfig path (empty to cancel): "))
+		kind = importconfig.LocalFile
 	case "2", "legacy":
-		return workspace.ImportSource{Kind: workspace.LegacyFiles}, nil
+		kind = importconfig.LegacyFiles
 	case "3", "ssh":
-		source.Kind = workspace.SSHHost
-		source.Locator, err = a.console.ask(tr("SSH alias, address or user@host (empty to cancel): "))
+		kind = importconfig.SSHHost
 	case "", "q":
-		return source, errCancelled
+		return importconfig.ImportSource{}, errCancelled
 	default:
-		return source, errors.New("unknown source")
+		return importconfig.ImportSource{}, errors.New("unknown source")
+	}
+	return readImportSource(kind, a.lang, a.console.ask)
+}
+
+func readImportSource(kind importconfig.SourceKind, lang language, ask func(string) (string, error)) (importconfig.ImportSource, error) {
+	tr := lang.text
+	source := importconfig.ImportSource{Kind: kind}
+	var err error
+	switch kind {
+	case importconfig.LocalFile:
+		source.Locator, err = ask(tr("Local kubeconfig path (empty to cancel): "))
+	case importconfig.LegacyFiles:
+		return source, nil
+	case importconfig.SSHHost:
+		source.Locator, err = ask(tr("SSH alias, address or user@host (empty to cancel): "))
 	}
 	if err != nil {
 		return source, err
@@ -225,8 +251,8 @@ func (a app) sourcePrompt() (workspace.ImportSource, error) {
 	if source.Locator == "" {
 		return source, errCancelled
 	}
-	if source.Kind == workspace.SSHHost {
-		source.Path, err = a.console.ask(fmt.Sprintf(tr("Remote kubeconfig path [%s] (/cancel to cancel): "), workspace.DefaultRemotePath))
+	if source.Kind == importconfig.SSHHost {
+		source.Path, err = ask(fmt.Sprintf(tr("Remote kubeconfig path [%s] (/cancel to cancel): "), importconfig.DefaultRemotePath))
 		if source.Path == "/cancel" && err == nil {
 			return source, errCancelled
 		}
@@ -239,19 +265,21 @@ type contextOption struct {
 	current      bool
 }
 
-func (a app) chooseContexts(source string, contexts []workspace.SourceContext) ([]string, error) {
-	var options []contextOption
+func importContextOptions(lang language, contexts []importconfig.SourceContext) []contextOption {
+	options := make([]contextOption, 0, len(contexts))
 	for _, context := range contexts {
 		details := context.Details
 		label := strings.Join([]string{details.User, details.Server, details.Namespace}, " | ")
 		if context.Problem != nil {
-			label = a.lang.text("invalid:") + " " + a.lang.localize(context.Problem).Error()
+			label = lang.text("invalid:") + " " + lang.localize(context.Problem).Error()
 		}
 		options = append(options, contextOption{context.Name, label, context.Current})
 	}
-	if a.console.contextsFunc != nil {
-		return a.console.contextsFunc(source, options)
-	}
+	return options
+}
+
+func (a app) chooseContexts(source string, contexts []importconfig.SourceContext) ([]string, error) {
+	options := importContextOptions(a.lang, contexts)
 	fmt.Fprintf(a.console.out, a.lang.text("\nSource: %s\n"), display(source))
 	defaultChoice := ""
 	var names []string

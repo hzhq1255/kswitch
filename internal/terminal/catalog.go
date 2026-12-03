@@ -11,20 +11,20 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/hzhq1255/kswitch/internal/workspace"
+	"github.com/hzhq1255/kswitch/internal/commands/directory"
 	"github.com/rivo/tview"
 )
 
 func (a app) list(query, group, probeStatus string) error {
-	rows, err := a.workspace.Catalog()
+	rows, err := a.directory.Catalog()
 	if err != nil {
 		return err
 	}
-	a.table(workspace.Filter(rows, query, group, a.lang.canonicalProbeStatus(probeStatus)))
+	a.table(directory.Filter(rows, query, group, a.lang.canonicalProbeStatus(probeStatus)))
 	return nil
 }
 
-func (a app) table(rows []workspace.Item) {
+func (a app) table(rows []directory.Item) {
 	tr := a.lang.text
 	headings := tr("ID\tNAME\tGROUP\tTAGS\tAPI SERVER\tK8S VERSION (LAST)\tPROBE (LAST)\tCONTEXT\tUSER\tNAMESPACE")
 	lines := [][]string{strings.Split(headings, "\t")}
@@ -33,13 +33,9 @@ func (a app) table(rows []workspace.Item) {
 		if version == "" {
 			version = "—"
 		}
-		context := item.Details.Context
-		if context == "" {
-			context = item.Entry.Context
-		}
 		lines = append(lines, []string{
 			item.ID, display(item.Name), display(item.Group), display(strings.Join(item.Tags, ",")),
-			display(item.Server), display(version), display(tr(item.Status())), display(context),
+			display(item.Server), display(version), display(tr(item.Status())), display(item.Context),
 			display(item.User), display(item.Namespace),
 		})
 	}
@@ -70,17 +66,17 @@ func writeWideTable(out io.Writer, lines [][]string) {
 	}
 }
 
-func (a app) choose(query string) (workspace.Item, error) {
-	rows, err := a.workspace.Catalog()
+func (a app) choose(query string) (directory.Item, error) {
+	rows, err := a.directory.Catalog()
 	if err != nil {
-		return workspace.Item{}, err
+		return directory.Item{}, err
 	}
-	rows = workspace.Candidates(rows, query)
+	rows = directory.Candidates(rows, query)
 	if query != "" && len(rows) == 1 {
 		return rows[0], nil
 	}
 	if len(rows) == 0 {
-		return workspace.Item{}, errors.New("no matching entries")
+		return directory.Item{}, errors.New("no matching entries")
 	}
 	if a.terminal && os.Getenv("KSWITCH_NO_FZF") == "" {
 		if fzf, err := exec.LookPath("fzf"); err == nil {
@@ -96,13 +92,13 @@ func (a app) choose(query string) (workspace.Item, error) {
 	for {
 		answer, err := a.console.ask(a.lang.text("Choose number or ID (/search, q to cancel): "))
 		if err != nil {
-			return workspace.Item{}, err
+			return directory.Item{}, err
 		}
 		if answer == "" || answer == "q" {
-			return workspace.Item{}, errCancelled
+			return directory.Item{}, errCancelled
 		}
 		if strings.HasPrefix(answer, "/") {
-			for _, item := range workspace.Filter(rows, answer[1:], "", "") {
+			for _, item := range directory.Filter(rows, answer[1:], "", "") {
 				fmt.Fprintln(a.console.out, choiceLine(item))
 			}
 			continue
@@ -115,19 +111,19 @@ func (a app) choose(query string) (workspace.Item, error) {
 		if index, err := strconv.Atoi(answer); err == nil && index >= 1 && index <= len(rows) {
 			return rows[index-1], nil
 		}
-		return workspace.Item{}, errors.New("invalid selection")
+		return directory.Item{}, errors.New("invalid selection")
 	}
 }
 
-func choiceLine(item workspace.Item) string {
+func choiceLine(item directory.Item) string {
 	return strings.Join(choiceFields(item), " | ")
 }
 
-func choiceFields(item workspace.Item) []string {
+func choiceFields(item directory.Item) []string {
 	return []string{item.ID, display(item.Name), display(item.Group), display(strings.Join(item.Tags, ",")), display(item.Server)}
 }
 
-func (a app) chooseFzf(fzf string, rows []workspace.Item) (workspace.Item, error) {
+func (a app) chooseFzf(fzf string, rows []directory.Item) (directory.Item, error) {
 	lines := make([]string, 0, len(rows))
 	for _, item := range rows {
 		lines = append(lines, strings.Join(choiceFields(item), "\t"))
@@ -141,16 +137,16 @@ func (a app) chooseFzf(fzf string, rows []workspace.Item) (workspace.Item, error
 	data, err := cmd.Output()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && (exit.ExitCode() == 1 || exit.ExitCode() == 130) {
-		return workspace.Item{}, errCancelled
+		return directory.Item{}, errCancelled
 	}
 	if err != nil {
-		return workspace.Item{}, errors.New("fzf selection failed")
+		return directory.Item{}, errors.New("fzf selection failed")
 	}
 	answer := strings.TrimSuffix(string(data), "\n")
 	if index := slices.Index(lines, answer); index >= 0 {
 		return rows[index], nil
 	}
-	return workspace.Item{}, errors.New("invalid fzf selection")
+	return directory.Item{}, errors.New("invalid fzf selection")
 }
 
 func (a app) show(query string) error {
@@ -158,21 +154,21 @@ func (a app) show(query string) error {
 	if err != nil {
 		return err
 	}
-	a.table([]workspace.Item{item})
+	a.table([]directory.Item{item})
 	a.writeDetails(a.out, item)
 	return nil
 }
 
-func (a app) writeDetails(out io.Writer, item workspace.Item) {
+func (a app) writeDetails(out io.Writer, item directory.Item) {
 	tr := a.lang.text
 	source := item.Source.Locator
 	if item.Source.Path != "" {
 		source += ":" + item.Source.Path
 	}
 	fmt.Fprintf(out, tr("Cluster: %s\nDescription: %s\nSource: %s %s\nConfig: %s\n"),
-		display(item.Cluster), display(item.Description), display(tr(item.Source.Kind)), display(source), display(a.workspace.ConfigPath(item.ID)))
-	if item.Problem != nil {
-		fmt.Fprintln(out, tr("Config problem:"), display(tr(item.Problem.Error())))
+		display(item.Cluster), display(item.Description), display(tr(item.Source.Kind)), display(source), display(a.directory.ConfigPath(item.ID)))
+	if item.ConfigProblem != nil {
+		fmt.Fprintln(out, tr("Config problem:"), display(tr(item.ConfigProblem.Error())))
 	}
 	if !item.Probe.Time.IsZero() {
 		fmt.Fprintln(out, tr("Last probed:"), item.Probe.Time.Format("2006-01-02 15:04:05 MST"))
@@ -180,7 +176,7 @@ func (a app) writeDetails(out io.Writer, item workspace.Item) {
 	if len(item.Dependencies) > 0 {
 		fmt.Fprintln(out, tr("Dependencies:"), a.lang.dependencies(item.Dependencies))
 	}
-	if a.workspace.DefaultID() == item.ID {
+	if a.environment.DefaultID() == item.ID {
 		fmt.Fprintln(out, tr("Global default: yes"))
 	}
 }
@@ -193,8 +189,8 @@ func (a app) edit(query string) error {
 	return a.editItem(item)
 }
 
-func (a app) editItem(item workspace.Item) error {
-	entries, err := a.workspace.Entries()
+func (a app) editItem(item directory.Item) error {
+	entries, err := a.directory.Entries()
 	if err != nil {
 		return err
 	}
@@ -203,11 +199,35 @@ func (a app) editItem(item workspace.Item) error {
 		values.add(entry.Metadata())
 	}
 	edited := item.Entry.Metadata()
-	if err := a.form(item.Entry.Context, &edited, values); err != nil {
+	if err := a.form(item.Context, &edited, values); err != nil {
 		return err
 	}
 	if err := a.console.confirm(fmt.Sprintf(a.lang.text("Save management info for %s?"), display(item.ID))); err != nil {
 		return err
 	}
-	return a.workspace.Edit(item.Entry, edited)
+	return a.directory.Edit(item.Entry, edited)
+}
+
+func (a app) listCommand(args []string) error {
+	fs := flags("ls")
+	group := fs.String("group", "", "")
+	probeStatus := fs.String("status", "", "")
+	if fs.Parse(args) != nil {
+		return flagSyntax
+	}
+	return a.list(strings.Join(fs.Args(), " "), *group, *probeStatus)
+}
+
+func (a app) showCommand(args []string) error {
+	if len(args) > 1 {
+		return flagSyntax
+	}
+	return a.show(strings.Join(args, ""))
+}
+
+func (a app) editCommand(args []string) error {
+	if len(args) > 1 {
+		return flagSyntax
+	}
+	return a.edit(strings.Join(args, ""))
 }

@@ -1,4 +1,4 @@
-package workspace_test
+package importconfig_test
 
 import (
 	"os"
@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/hzhq1255/kswitch/internal/catalog"
+	"github.com/hzhq1255/kswitch/internal/commands/importconfig"
 	"github.com/hzhq1255/kswitch/internal/library"
-	"github.com/hzhq1255/kswitch/internal/workspace"
 )
 
 func TestImportPlanRejectsAStalePreviewWithoutWriting(t *testing.T) {
@@ -17,7 +17,16 @@ func TestImportPlanRejectsAStalePreviewWithoutWriting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := workspace.New(home, store)
+	importer := importconfig.New(home, store)
+	entries := func() ([]catalog.Entry, error) {
+		var entries []catalog.Entry
+		err := store.InTransaction(func(tx library.Transaction) error {
+			var err error
+			entries, err = tx.List()
+			return err
+		})
+		return entries, err
+	}
 	config := []byte(`apiVersion: v1
 kind: Config
 current-context: first
@@ -35,7 +44,7 @@ contexts:
 	if err := os.WriteFile(path, config, 0600); err != nil {
 		t.Fatal(err)
 	}
-	sources, err := w.ImportSources(workspace.ImportSource{Kind: workspace.LocalFile, Locator: path})
+	sources, err := importer.ImportSources(importconfig.ImportSource{Kind: importconfig.LocalFile, Locator: path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,13 +52,13 @@ contexts:
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := func(contexts ...string) *workspace.ImportPlan {
+	plan := func(contexts ...string) importconfig.ImportPlan {
 		t.Helper()
-		var draft workspace.ImportDraft
+		draft := importconfig.NewImportDraft()
 		if problems := draft.Add(t.Context(), source, contexts, catalog.Metadata{}); len(problems) != 0 {
 			t.Fatalf("could not prepare contexts: %v", problems)
 		}
-		p, _, err := w.PlanImport(draft, false)
+		p, _, err := importer.PlanImport(draft, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,7 +70,7 @@ contexts:
 	if len(items) != 2 || items[0].Action != catalog.ImportAdd || items[1].Metadata.Name != "demo/second" {
 		t.Fatalf("unexpected preview: %+v", items)
 	}
-	if entries, err := w.Entries(); err != nil || len(entries) != 0 {
+	if entries, err := entries(); err != nil || len(entries) != 0 {
 		t.Fatalf("preview wrote entries: %v, %v", entries, err)
 	}
 
@@ -77,9 +86,9 @@ contexts:
 	if count, err := stale.Commit(); count != 0 || err == nil || !strings.Contains(err.Error(), "directory changed after preview") {
 		t.Fatalf("stale import: %d, %v", count, err)
 	}
-	entries, err := w.Entries()
-	if err != nil || len(entries) != 1 || entries[0].Context != "first" || entries[0].Name != "confirmed" ||
-		len(entries[0].Tags) != 1 || entries[0].Tags[0] != "keep" {
-		t.Fatalf("stale preview changed the library: %+v, %v", entries, err)
+	final, err := entries()
+	if err != nil || len(final) != 1 || final[0].Context != "first" || final[0].Name != "confirmed" ||
+		len(final[0].Tags) != 1 || final[0].Tags[0] != "keep" {
+		t.Fatalf("stale preview changed the library: %+v, %v", final, err)
 	}
 }

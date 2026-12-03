@@ -1,13 +1,14 @@
 package terminal
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kswitch/internal/workspace"
+	"github.com/hzhq1255/kswitch/internal/commands/directory"
 	"github.com/rivo/tview"
 	"golang.org/x/term"
 )
@@ -24,10 +25,11 @@ type terminalUI struct {
 	sidebar                       *tview.List
 	table                         *tview.Table
 	header, filter, details, keys *tview.TextView
-	rows, visible                 []workspace.Item
+	rows, visible                 []directory.Item
 	query, group, probeStatus     string
 	globalID                      string
 	busy, compact                 bool
+	cancelBusy                    context.CancelFunc
 	dialogKey                     func(*tcell.EventKey) *tcell.EventKey
 }
 
@@ -128,12 +130,12 @@ func tuiBorder(focused bool) tcell.Color {
 }
 
 func (u *terminalUI) reload() error {
-	rows, err := u.backend.workspace.Catalog()
+	rows, err := u.backend.directory.Catalog()
 	if err != nil {
 		return err
 	}
 	u.rows = rows
-	u.globalID = u.backend.workspace.DefaultID()
+	u.globalID = u.backend.environment.DefaultID()
 	label := u.backend.lang.text("unmanaged or unset")
 	for _, item := range rows {
 		if u.globalID == item.ID {
@@ -146,17 +148,17 @@ func (u *terminalUI) reload() error {
 	return nil
 }
 
-func (u *terminalUI) selected() (workspace.Item, bool) {
+func (u *terminalUI) selected() (directory.Item, bool) {
 	index, _ := u.table.GetSelection()
 	if index < 1 || index > len(u.visible) {
-		return workspace.Item{}, false
+		return directory.Item{}, false
 	}
 	return u.visible[index-1], true
 }
 
 func (u *terminalUI) renderRows() {
 	previous, _ := u.selected()
-	u.visible = workspace.Filter(u.rows, u.query, u.group, u.probeStatus)
+	u.visible = directory.Filter(u.rows, u.query, u.group, u.probeStatus)
 	u.filter.SetText(fmt.Sprintf(u.backend.lang.text(" %d/%d contexts   Search: %s   Group: %s   Probe: %s"),
 		len(u.visible), len(u.rows), display(orDash(u.query)), display(orDash(u.group)), orDash(u.backend.lang.text(u.probeStatus))))
 	u.table.Clear().SetOffset(0, 0)
@@ -215,9 +217,9 @@ func (u *terminalUI) renderDetails() {
 	u.details.SetText(contextSummary(u.backend.lang, item)).ScrollToBeginning()
 }
 
-func contextSummary(lang language, item workspace.Item) string {
+func contextSummary(lang language, item directory.Item) string {
 	return fmt.Sprintf(lang.text("%s  ·  ID %s\nContext: %s  ·  User: %s  ·  Namespace: %s\nAPI: %s\nVersion: %s  ·  Probe: %s\nGroup: %s  ·  Tags: %s"),
-		display(item.Name), item.ID, display(item.Entry.Context), display(orDash(item.User)), display(orDash(item.Namespace)),
+		display(item.Name), item.ID, display(item.Context), display(orDash(item.User)), display(orDash(item.Namespace)),
 		display(orDash(item.Server)), display(orDash(item.Probe.Version)), lang.text(item.Status()),
 		display(orDash(item.Group)), display(orDash(strings.Join(item.Tags, ", "))))
 }
@@ -230,6 +232,9 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 		return u.dialogKey(event)
 	}
 	if u.busy {
+		if u.cancelBusy != nil && (event.Key() == tcell.KeyEscape || event.Key() == tcell.KeyCtrlC) {
+			u.cancelBusy()
+		}
 		return nil
 	}
 	switch event.Key() {
@@ -280,15 +285,21 @@ func (u *terminalUI) key(event *tcell.EventKey) *tcell.EventKey {
 		case 'e':
 			u.entryAction("Edit", app.editItem)
 		case 'u':
-			u.entryAction("Global switch", func(a app, item workspace.Item) error { return a.switchDefault(item.ID) })
+			u.entryAction("Global switch", func(a app, item directory.Item) error { return a.switchDefault(item.ID) })
 		case 'p':
-			u.entryAction("Probe", func(a app, item workspace.Item) error {
-				return a.probeItem(item, defaultProbeTimeout)
+			u.entryAction("Probe", func(a app, item directory.Item) error {
+				return u.cancellable("Probe", func(ctx context.Context) error {
+					return a.probeItem(ctx, item, defaultProbeTimeout)
+				})
 			})
 		case 'P':
-			u.run("Probe all contexts", func(a app) error { return a.probeAll(defaultProbeTimeout) })
+			u.run("Probe all contexts", func(a app) error {
+				return u.cancellable("Probe all contexts", func(ctx context.Context) error {
+					return a.probeAll(ctx, defaultProbeTimeout)
+				})
+			})
 		case 'd':
-			u.entryAction("Delete", app.removeItem)
+			u.removeSelected()
 		default:
 			return event
 		}
@@ -332,10 +343,10 @@ func (u *terminalUI) inspect() {
 	u.message("Context details", details.String())
 }
 
-func (u *terminalUI) entryAction(title string, action func(app, workspace.Item) error) {
+func (u *terminalUI) entryAction(title string, action func(app, directory.Item) error) {
 	if item, ok := u.selected(); ok {
 		u.run(title, func(a app) error {
-			current, err := a.workspace.Item(item.ID)
+			current, err := a.directory.Item(item.ID)
 			if err != nil {
 				return err
 			}
@@ -344,44 +355,8 @@ func (u *terminalUI) entryAction(title string, action func(app, workspace.Item) 
 	}
 }
 
-func (u *terminalUI) importSources() {
-	u.run("Import", func(a app) error { return a.runImport(importRequest{}) })
-}
-
 func (u *terminalUI) currentContext() {
 	u.run("Current context", func(a app) error { return a.current(false) })
-}
-
-func (u *terminalUI) refreshSource() {
-	item, ok := u.selected()
-	if !ok {
-		return
-	}
-	kind := workspace.SourceKind(item.Source.Kind)
-	if kind != workspace.LocalFile && kind != workspace.SSHHost {
-		u.message("Refresh source", u.backend.lang.text("This entry has no supported import source."))
-		return
-	}
-	u.run("Refresh source", func(a app) error {
-		return a.runImport(importRequest{
-			source:   workspace.ImportSource{Kind: kind, Locator: item.Source.Locator, Path: item.Source.Path},
-			contexts: names{item.Entry.Context}, refresh: true,
-		})
-	})
-}
-
-func (u *terminalUI) restore() {
-	u.run("Restore", func(a app) error {
-		path, err := a.console.ask(a.lang.text("Backup input path"))
-		if err != nil || path == "" {
-			return cancelledIfEmpty(err)
-		}
-		root, err := a.console.ask(a.lang.text("Destination library (empty uses this library)"))
-		if err != nil {
-			return err
-		}
-		return a.restoreTo(path, root)
-	})
 }
 
 func (u *terminalUI) backup() {

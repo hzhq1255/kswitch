@@ -1,4 +1,4 @@
-package workspace
+package activation
 
 import (
 	"errors"
@@ -8,6 +8,7 @@ import (
 
 	"github.com/hzhq1255/kswitch/internal/catalog"
 	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/hzhq1255/kswitch/internal/managed"
 )
 
 type Reference struct {
@@ -15,8 +16,56 @@ type Reference struct {
 	Err  error
 }
 
-func (w Workspace) PreviewRemoval(id, env string) ([]Reference, error) {
-	path := w.store.Path(id)
+type RemovalPreview struct {
+	Entry        catalog.Entry
+	Path, Server string
+	References   []Reference
+}
+
+type RemovalPlan interface {
+	Preview() RemovalPreview
+	Commit() error
+}
+
+type removalPlan struct {
+	preview     RemovalPreview
+	environment activation
+	original    catalog.Entry
+	checkErr    error
+}
+
+func (p removalPlan) Preview() RemovalPreview { return p.preview }
+
+func (w activation) PlanRemoval(id, env string) (RemovalPlan, error) {
+	var entry catalog.Entry
+	var server string
+	err := w.store.InTransaction(func(tx library.Transaction) error {
+		var err error
+		entry, err = managed.Find(tx, id)
+		if err == nil {
+			details, _ := managed.Inspect(tx, entry)
+			server = details.Server
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	preview := RemovalPreview{
+		Entry: entry, Path: w.store.Path(id), Server: server,
+	}
+	preview.References, err = w.removalReferences(preview.Path, env)
+	return removalPlan{preview: preview, environment: w, original: entry, checkErr: err}, err
+}
+
+func (p removalPlan) Commit() error {
+	if p.checkErr != nil {
+		return p.checkErr
+	}
+	return p.environment.remove(p.original)
+}
+
+func (w activation) removalReferences(path, env string) ([]Reference, error) {
 	global, err := references(w.defaultPath(), path)
 	if err != nil {
 		return nil, err
@@ -34,10 +83,10 @@ func (w Workspace) PreviewRemoval(id, env string) ([]Reference, error) {
 	return result, nil
 }
 
-func (w Workspace) Remove(original catalog.Entry) error {
+func (w activation) remove(original catalog.Entry) error {
 	return w.defaultLock(func() error {
-		return w.store.With(func(tx *library.Session) error {
-			fresh, err := find(tx, original.ID)
+		return w.store.InTransaction(func(tx library.Transaction) error {
+			fresh, err := managed.Find(tx, original.ID)
 			if err != nil {
 				return err
 			}

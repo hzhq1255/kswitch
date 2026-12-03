@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/hzhq1255/kswitch/internal/catalog"
+	"github.com/hzhq1255/kswitch/internal/commands/directory"
 	"github.com/hzhq1255/kswitch/internal/kube"
-	"github.com/hzhq1255/kswitch/internal/workspace"
 )
 
 const defaultProbeTimeout = 5 * time.Second
@@ -23,24 +23,24 @@ func (a app) probe(args []string) error {
 	}
 	switch {
 	case *all:
-		return a.probeAll(*timeout)
+		return a.probeAll(context.Background(), *timeout)
 	case fs.NArg() == 1:
 		item, err := a.choose(fs.Arg(0))
 		if err != nil {
 			return err
 		}
-		return a.probeItem(item, *timeout)
+		return a.probeItem(context.Background(), item, *timeout)
 	default:
 		return a.probeCurrent(*timeout)
 	}
 }
 
-func (a app) probeItem(item workspace.Item, timeout time.Duration) error {
-	return a.probeEntries([]catalog.Entry{item.Entry}, timeout)
+func (a app) probeItem(ctx context.Context, item directory.Item, timeout time.Duration) error {
+	return a.probeEntries(ctx, []catalog.Entry{item.Entry}, timeout)
 }
 
 func (a app) probeCurrent(timeout time.Duration) error {
-	report, err := a.workspace.ProbeCurrent(context.Background(), os.Getenv("KUBECONFIG"), timeout)
+	report, err := a.observation.ProbeCurrent(context.Background(), os.Getenv("KUBECONFIG"), timeout)
 	if report.Status != "" {
 		a.probeLine(report.Name, report.ID, report.Result)
 	}
@@ -53,27 +53,44 @@ func (a app) probeCurrent(timeout time.Duration) error {
 	return nil
 }
 
-func (a app) probeAll(timeout time.Duration) error {
-	targets, err := a.workspace.Entries()
+func (a app) probeAll(ctx context.Context, timeout time.Duration) error {
+	targets, err := a.directory.Entries()
 	if err != nil {
 		return err
 	}
 	if len(targets) == 0 {
 		return errors.New("no entries to probe")
 	}
-	return a.probeEntries(targets, timeout)
+	return a.probeEntries(ctx, targets, timeout)
 }
 
-func (a app) probeEntries(targets []catalog.Entry, timeout time.Duration) error {
+func (a app) probeEntries(ctx context.Context, targets []catalog.Entry, timeout time.Duration) error {
 	var failed bool
+	var completed int
+	var cancelled error
 	for _, item := range targets {
-		result, err := a.workspace.ProbeEntry(context.Background(), item.ID, timeout)
+		if err := ctx.Err(); err != nil {
+			cancelled = err
+			break
+		}
+		result, err := a.observation.ProbeEntry(ctx, item.ID, timeout)
+		if errors.Is(err, context.Canceled) {
+			cancelled = err
+			break
+		}
 		if err != nil {
 			fmt.Fprintf(a.out, "%s (%s): %s\n", display(item.Name), item.ID, display(a.lang.text(err.Error())))
 		} else {
 			a.probeLine(item.Name, item.ID, result)
 		}
 		failed = failed || err != nil || result.Status != kube.Available
+		completed++
+	}
+	if cancelled != nil {
+		if completed == 0 {
+			return cancelled
+		}
+		fmt.Fprintln(a.out, a.lang.text("Probe canceled; completed results were kept."))
 	}
 	if failed {
 		return errors.New("one or more identity checks did not succeed")

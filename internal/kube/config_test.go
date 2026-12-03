@@ -87,7 +87,7 @@ users:
 			t.Fatal(err)
 		}
 	}
-	active, err := Current(filepath.Join(dir, "must-not-be-read"), strings.Join([]string{a, "", b}, string(os.PathListSeparator)))
+	active, err := NewEffectiveLoader().Current(filepath.Join(dir, "must-not-be-read"), strings.Join([]string{a, "", b}, string(os.PathListSeparator)))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,11 @@ import (
 	"unicode"
 
 	"github.com/hzhq1255/kswitch/internal/catalog"
-	"github.com/hzhq1255/kswitch/internal/workspace"
+	"github.com/hzhq1255/kswitch/internal/commands/activation"
+	"github.com/hzhq1255/kswitch/internal/commands/directory"
+	"github.com/hzhq1255/kswitch/internal/commands/importconfig"
+	"github.com/hzhq1255/kswitch/internal/commands/probe"
+	"github.com/hzhq1255/kswitch/internal/commands/transfer"
 )
 
 var errCancelled = errors.New("cancelled")
@@ -19,7 +23,11 @@ var errCancelled = errors.New("cancelled")
 type app struct {
 	console      console
 	out          io.Writer
-	workspace    workspace.Workspace
+	environment  activation.Environment
+	directory    directory.Directory
+	importer     importconfig.Importer
+	observation  probe.Observation
+	transfer     transfer.Transfer
 	terminal     bool
 	lang         language
 	shellWrapper bool
@@ -31,8 +39,6 @@ type console struct {
 	lang         language
 	askFunc      func(string) (string, error)
 	confirmFunc  func(string) error
-	pickFunc     func(string, []string) (int, error)
-	contextsFunc func(string, []contextOption) ([]string, error)
 	metadataFunc func(string, *catalog.Metadata, suggestions) error
 }
 

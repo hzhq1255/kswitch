@@ -24,7 +24,7 @@ func (a app) use(args []string) error {
 	if !local {
 		return a.switchDefault(item.ID)
 	}
-	target, err := a.workspace.ShellPath(item.ID)
+	target, err := a.environment.ShellPath(item.ID)
 	if err != nil {
 		return err
 	}
@@ -40,7 +40,7 @@ func (a app) use(args []string) error {
 }
 
 func (a app) switchDefault(id string) error {
-	entry, err := a.workspace.SwitchDefault(id)
+	entry, err := a.environment.SwitchDefault(id)
 	if err == nil {
 		fmt.Fprintf(a.out, a.lang.text("Global default: %s (%s)\n"), display(entry.Name), entry.ID)
 	}
@@ -48,7 +48,7 @@ func (a app) switchDefault(id string) error {
 }
 
 func (a app) current(prompt bool) error {
-	active, err := a.workspace.Current(os.Getenv("KUBECONFIG"))
+	active, err := a.environment.Current(os.Getenv("KUBECONFIG"))
 	if err != nil {
 		return err
 	}
@@ -79,4 +79,18 @@ func (a app) current(prompt bool) error {
 		fmt.Fprintf(a.out, tr("Managed: %s (%s)\n"), display(name), active.Managed.ID)
 	}
 	return nil
+}
+
+func promptArgs(args []string) bool {
+	return len(args) == 1 && args[0] == "--prompt"
+}
+
+func (a app) currentCommand(args []string) error {
+	if len(args) == 0 {
+		return a.current(false)
+	}
+	if promptArgs(args) {
+		return a.current(true)
+	}
+	return flagSyntax
 }

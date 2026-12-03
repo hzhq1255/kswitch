@@ -34,9 +34,17 @@ type Result struct {
 	Status, Version string
 }
 
+type Prober interface {
+	Probe(context.Context, *api.Config, time.Duration) Result
+}
+
+type prober struct{}
+
+func NewProber() Prober { return prober{} }
+
 // Probe 分别读取版本和检查当前身份。SelfSubjectReview 不持久化资源；
 // 返回匿名身份不代表凭据有效。超时只限制网络请求，探测不会执行外部认证插件。
-func Probe(ctx context.Context, config *api.Config, limit time.Duration) Result {
+func (prober) Probe(ctx context.Context, config *api.Config, limit time.Duration) Result {
 	details, err := Describe(config, config.CurrentContext)
 	if err != nil {
 		return Result{Status: Invalid}

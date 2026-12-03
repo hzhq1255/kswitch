@@ -50,7 +50,7 @@ func TestProbeClassifiesWithoutConflatingVersionAndIdentity(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := Probe(context.Background(), config, time.Second); got.Status != tc.want || got.Version != "v1.33.7-test" {
+			if got := NewProber().Probe(context.Background(), config, time.Second); got.Status != tc.want || got.Version != "v1.33.7-test" {
 				t.Fatalf("probe %+v; want %s with independent version", got, tc.want)
 			}
 		})
@@ -93,7 +93,7 @@ func TestProbeTransportFailuresAndNoExec(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := Probe(context.Background(), config, tc.limit); got.Status != tc.want || got.Version != "" {
+			if got := NewProber().Probe(context.Background(), config, tc.limit); got.Status != tc.want || got.Version != "" {
 				t.Fatalf("probe %+v; want %s without version", got, tc.want)
 			}
 		})
@@ -107,7 +107,7 @@ func TestProbeTransportFailuresAndNoExec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := Probe(context.Background(), config, time.Second); got.Status != ExternalAuth {
+	if got := NewProber().Probe(context.Background(), config, time.Second); got.Status != ExternalAuth {
 		t.Fatalf("exec was not gated: %+v", got)
 	}
 }

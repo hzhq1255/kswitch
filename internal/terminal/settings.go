@@ -27,7 +27,7 @@ func loadLanguage(root string) (language, error) {
 	path := filepath.Join(store.Root, library.SettingsFilename)
 	data, err := readSettings(path)
 	if errors.Is(err, os.ErrNotExist) {
-		data, err = initializeSettings(store.Root, path)
+		data, err = initializeSettings(store, path)
 	}
 	if err != nil {
 		return english, fmt.Errorf("读取配置 / read settings %q: %w", path, err)
@@ -74,13 +74,11 @@ func readSettings(path string) ([]byte, error) {
 	return data, err
 }
 
-func initializeSettings(root, path string) ([]byte, error) {
-	if err := os.MkdirAll(filepath.Dir(root), 0700); err != nil {
-		return nil, err
-	}
+func initializeSettings(store interface{ WithLock(func() error) error }, path string) ([]byte, error) {
+	root := filepath.Dir(path)
 	// 默认库与设置共用目录。发布设置时加锁，防止恢复操作同时替换目录。
 	var data []byte
-	err := library.Lock(root+".lock", func() error {
+	err := store.WithLock(func() error {
 		current, err := readSettings(path)
 		if !errors.Is(err, os.ErrNotExist) {
 			data = current

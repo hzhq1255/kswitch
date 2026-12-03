@@ -1,5 +1,10 @@
 package catalog
 
+import (
+	"slices"
+	"strings"
+)
+
 type ImportAction uint8
 
 const (
@@ -32,8 +37,10 @@ type ImportDecision struct {
 	ID, PreviousDigest string
 }
 
-// PlanImport 判定整批导入的操作。按 ID 顺序传入现有条目，使预览和提交对多条匹配的处理一致。
+// PlanImport 按 ID 顺序处理多条旧记录，保持选择规则独立于查询顺序。
 func PlanImport(items []ImportCandidate, entries []Entry, refresh bool) []ImportDecision {
+	entries = slices.Clone(entries)
+	slices.SortFunc(entries, func(a, b Entry) int { return strings.Compare(a.ID, b.ID) })
 	result := make([]ImportDecision, len(items))
 	for i, item := range items {
 		result[i] = planEntry(item, entries, refresh)
