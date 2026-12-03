@@ -14,6 +14,8 @@ title: "KSwitch 本地 kubeconfig 管理：方案"
 
 MVP 在本仓库的 `mvp` 分支开发和验证，GitHub Actions 用测试样例构建和测试。本文记录目标和验收口径，当前实现与验证进展见 [Task](task.md)，使用方式见 [README](../../../README.md)。
 
+后续开发遵循仓库的[架构设计](../../../docs/architecture.md)与[编码规则](../../../docs/coding-rules.md)。
+
 ## 方案
 
 ### 代码职责与依赖方向

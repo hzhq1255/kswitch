@@ -20,6 +20,7 @@ title: "KSwitch 本地 kubeconfig 管理：执行记录"
 - [x] 用隔离的源库和目标库验证备份恢复、并发快照一致性、损坏包拒绝和非空库保护。
 - [x] 在 `dev` 分离终端交互与应用操作，建立可独立调用的导入预览和提交接口。
 - [x] 收敛 `cmd/kswitch` 为启动入口；将 CLI/TUI 与配置目录领域规则分别归入 `internal/terminal`、`internal/catalog`。
+- [x] 在 `dev` 拆分导入与生效环境能力，用 Go 接口隔离调用方；统一受管校验，分离归档格式与活动库发布，CLI/TUI 各自呈现结构化预览。
 - [ ] 补齐导入向导内的路径补全，以及 TUI 批量导入的统一分组和标签设置。
 - [ ] 在 GitHub Actions 的 macOS 和 Ubuntu runner 上验证构建及离线测试。
 - [ ] 经授权后在目标环境验证 SSH 导入与探测，并检查迁移及回滚。
@@ -35,6 +36,7 @@ title: "KSwitch 本地 kubeconfig 管理：执行记录"
 - 2026-12-02：在 `dev` 将应用操作迁到 `internal/workspace`，TUI 直接调用结构化操作。运行 `go vet ./...`、`go test -race -count=1 -timeout 120s ./...`、`go build ./cmd/kswitch` 及 `tests/shell.zsh`，均通过。新增导入测试确认预览不写库、目录变化后拒绝整批提交。在临时 HOME 中用旧 `mvp` 二进制建库，对比新旧 CLI 的帮助、列表、详情、当前环境、补全和 `-e` 输出，并交叉恢复两版生成的备份，结果一致。
 
 - 完成入口与领域分层后，重新验证了构建、全量测试、竞态和 zsh。`go list` 确认 `internal/catalog` 只依赖标准库，`CGO_ENABLED=0 go test ./internal/catalog` 通过。临时库中的新旧 CLI 输出对比和双向备份恢复通过。
+- 转正重构在 macOS arm64 / Go `1.27.1` 上通过 `go vet ./...`、全量普通及竞态测试、构建和真实 zsh 测试。以 `mvp@33e59c6` 生成合成样本，核对旧库读取、`-e`、补全、提示符及 v1 备份双向恢复；旧进程留下的提交前、提交后文件事务分别由新版首次打开，验证回滚与重做。未连接真实集群。
 
 ## 实现差距与未验证项
 
@@ -44,6 +46,8 @@ title: "KSwitch 本地 kubeconfig 管理：执行记录"
 - **探测边界**：`probe` 不运行 kubeconfig 的 `exec` 或 `auth-provider`，会标为需要外部认证。旧 API 或网关不支持 `SelfSubjectReview` 时，结果可能为身份未验证。目标环境的 SSH、Kubernetes 和认证插件未实测，需另行授权。
 
 ## 下一步
+
+MVP 收口及 Cobra 接入另见[正式 CLI 转正规格](../2026-12-03-cli-graduation/issue.md)。已有本地验证与尚未完成的验收仍分别记录，本条链接不代表结项。
 
 优先补齐托管文件外部改写后的恢复路径，再完善导入交互。按 [Plan 的验收标准](plan.md#验收标准) 和 [README 的本地验证步骤](../../../README.md#本地验证) 复测，在获准发布后运行 macOS / Ubuntu CI。
 
