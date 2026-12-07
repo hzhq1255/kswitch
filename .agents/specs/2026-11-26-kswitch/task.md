@@ -6,7 +6,7 @@ title: "KSwitch 本地 kubeconfig 管理：执行记录"
 # KSwitch 本地 kubeconfig 管理：执行记录
 
 - ID：`2026-11-26-kswitch`
-- 状态：implementing
+- 状态：completed（仅本地 MVP，不代表正式发布验收）
 
 ## 任务清单
 
@@ -21,9 +21,6 @@ title: "KSwitch 本地 kubeconfig 管理：执行记录"
 - [x] 在 `dev` 分离终端交互与应用操作，建立可独立调用的导入预览和提交接口。
 - [x] 收敛 `cmd/kswitch` 为启动入口；将 CLI/TUI 与配置目录领域规则分别归入 `internal/terminal`、`internal/catalog`。
 - [x] 在 `dev` 拆分导入与生效环境能力，用 Go 接口隔离调用方；统一受管校验，分离归档格式与活动库发布，CLI/TUI 各自呈现结构化预览。
-- [ ] 补齐导入向导内的路径补全，以及 TUI 批量导入的统一分组和标签设置。
-- [ ] 在 GitHub Actions 的 macOS 和 Ubuntu runner 上验证构建及离线测试。
-- [ ] 经授权后在目标环境验证 SSH 导入与探测，并检查迁移及回滚。
 
 ## 执行与验证记录
 
@@ -38,17 +35,13 @@ title: "KSwitch 本地 kubeconfig 管理：执行记录"
 - 完成入口与领域分层后，重新验证了构建、全量测试、竞态和 zsh。`go list` 确认 `internal/catalog` 只依赖标准库，`CGO_ENABLED=0 go test ./internal/catalog` 通过。临时库中的新旧 CLI 输出对比和双向备份恢复通过。
 - 转正重构在 macOS arm64 / Go `1.27.1` 上通过 `go vet ./...`、全量普通及竞态测试、构建和真实 zsh 测试。以 `mvp@33e59c6` 生成合成样本，核对旧库读取、`-e`、补全、提示符及 v1 备份双向恢复；旧进程留下的提交前、提交后文件事务分别由新版首次打开，验证回滚与重做。未连接真实集群。
 
-## 实现差距与未验证项
+## 收口与移交
 
-- **总体判断**：本地 MVP 核心流程可用；完整方案仍有导入交互差距和跨平台验收项，因此保留 `implementing`。
-- **导入交互**：zsh 在命令参数处提供文件补全，但 CLI/TUI 导入向导中的路径输入没有文件补全。CLI 可通过 `--group` 和 `--tags` 为整批提供预填值；TUI 目前需逐条填写，没有批量元数据步骤。
+- **本地验收**：核心流程按上方证据收口。以下未完成项不标为通过，由[正式 CLI 转正规格](../2026-12-03-cli-graduation/plan.md)接续跟踪。
+- **导入交互**：向导内路径补全和 TUI 批量分组、标签转为后续体验改进。现有 zsh 参数补全及 CLI 批量预填不变。
+- **跨平台验收**：macOS 和 Ubuntu 的远端离线 CI 结果是正式发布门槛，当前未完成。
 - **托管文件外部改写**：直接用 kubectl 改写托管 YAML 会使摘要不匹配；当前仍需设计用户可确认的恢复流程。
 - **探测边界**：`probe` 不运行 kubeconfig 的 `exec` 或 `auth-provider`，会标为需要外部认证。旧 API 或网关不支持 `SelfSubjectReview` 时，结果可能为身份未验证。目标环境的 SSH、Kubernetes 和认证插件未实测，需另行授权。
 
-## 下一步
-
-MVP 收口及 Cobra 接入另见[正式 CLI 转正规格](../2026-12-03-cli-graduation/issue.md)。已有本地验证与尚未完成的验收仍分别记录，本条链接不代表结项。
-
-优先补齐托管文件外部改写后的恢复路径，再完善导入交互。按 [Plan 的验收标准](plan.md#验收标准) 和 [README 的本地验证步骤](../../../README.md#本地验证) 复测，在获准发布后运行 macOS / Ubuntu CI。
 
 关联：[Issue](issue.md)、[Plan](plan.md)。

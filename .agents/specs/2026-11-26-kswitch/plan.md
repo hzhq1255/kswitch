@@ -6,7 +6,7 @@ title: "KSwitch 本地 kubeconfig 管理：方案"
 # KSwitch 本地 kubeconfig 管理：方案
 
 - ID：`2026-11-26-kswitch`
-- 状态：implementing
+- 状态：completed（本地 MVP；未完成项与接续范围见 [Task](task.md#收口与移交)）
 
 ## 目标、范围与限制
 

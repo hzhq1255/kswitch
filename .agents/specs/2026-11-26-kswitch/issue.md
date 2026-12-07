@@ -6,7 +6,7 @@ title: "KSwitch 本地 kubeconfig 管理"
 # KSwitch 本地 kubeconfig 管理
 
 - ID：`2026-11-26-kswitch`
-- 状态：implementing
+- 状态：completed（本地 MVP；发布验收转入[正式 CLI](../2026-12-03-cli-graduation/issue.md)）
 - 环境：macOS、zsh、现有 `kswitch` 插件；实现仓库为 [hzhq1255/kswitch](https://github.com/hzhq1255/kswitch)。
 - 需求记录日期：2026-11-26。
 - 原始方案来自 `misc`；本目录是实现仓库中的维护入口。
