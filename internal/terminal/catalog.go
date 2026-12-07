@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/hzhq1255/kswitch/internal/commands/directory"
 	"github.com/rivo/tview"
+	"github.com/spf13/cobra"
 )
 
 func (a app) list(query, group, probeStatus string) error {
@@ -208,26 +210,30 @@ func (a app) editItem(item directory.Item) error {
 	return a.directory.Edit(item.Entry, edited)
 }
 
-func (a app) listCommand(args []string) error {
-	fs := flags("ls")
-	group := fs.String("group", "", "")
-	probeStatus := fs.String("status", "", "")
-	if fs.Parse(args) != nil {
-		return flagSyntax
-	}
-	return a.list(strings.Join(fs.Args(), " "), *group, *probeStatus)
+func (a app) newListCommand() *cobra.Command {
+	return flagCommand("ls [QUERY]", "List, search and filter managed contexts", func(fs *flag.FlagSet) func([]string) error {
+		group := fs.String("group", "", "Filter by group")
+		probeStatus := fs.String("status", "", "Filter by status")
+		return func(args []string) error {
+			return a.list(strings.Join(args, " "), *group, *probeStatus)
+		}
+	})
 }
 
-func (a app) showCommand(args []string) error {
-	if len(args) > 1 {
-		return flagSyntax
-	}
-	return a.show(strings.Join(args, ""))
+func (a app) newShowCommand() *cobra.Command {
+	return exactCommand("show [NAME|ID]", "Show config details", func(args []string) error {
+		if len(args) > 1 {
+			return flagSyntax
+		}
+		return a.show(strings.Join(args, ""))
+	})
 }
 
-func (a app) editCommand(args []string) error {
-	if len(args) > 1 {
-		return flagSyntax
-	}
-	return a.edit(strings.Join(args, ""))
+func (a app) newEditCommand() *cobra.Command {
+	return exactCommand("edit [NAME|ID]", "Edit management info", func(args []string) error {
+		if len(args) > 1 {
+			return flagSyntax
+		}
+		return a.edit(strings.Join(args, ""))
+	})
 }

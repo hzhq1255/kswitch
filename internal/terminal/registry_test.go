@@ -17,8 +17,14 @@ func TestRootCommandRouting(t *testing.T) {
 	invoke(t, "y\n", "import", "--no-edit", "--name", "ls", source)
 	entry := entries(t, env.store)[0]
 
+	help := invoke(t, "", "help")
+	for _, part := range []string{"kswitch import", "--context", "repeatable", "kswitch probe", "--timeout"} {
+		if !strings.Contains(help, part) {
+			t.Errorf("help missing %q: %q", part, help)
+		}
+	}
 	for _, name := range []string{"help", "--help", "-h"} {
-		if got := invoke(t, "", name, "ignored"); got != usage {
+		if got := invoke(t, "", name, "ignored"); got != help {
 			t.Errorf("%s: unexpected help: %q", name, got)
 		}
 	}
@@ -64,6 +70,10 @@ func TestRootShellDataBypassesLanguageOnlyForExactCalls(t *testing.T) {
 	put(t, source, config("https://prompt.example.invalid", "test-token"))
 	t.Setenv("KUBECONFIG", source)
 	put(t, env.settingsPath, `{`)
+
+	if got := invoke(t, "", "__command_metadata", "flags", "use"); got != "-e\n--env\n" {
+		t.Errorf("unexpected completion metadata: %q", got)
+	}
 
 	if got := invoke(t, "", "__complete"); got != "" {
 		t.Errorf("completion of empty library: %q", got)

@@ -22,6 +22,8 @@ source /path/to/kswitch/kswitch.plugin.zsh
 
 已有 Oh My Zsh `kswitch` 插件的用户可将其切换到同版本的代码，继续使用 `plugins=(... kswitch)`。如果用上面的 `source` 方式，先从插件列表移除旧版 `kswitch`，避免加载两个版本。旧插件没有二进制依赖；新版需要 `PATH` 中的二进制。CLI 本身无需 Oh My Zsh 或 kubectl。
 
+从同一版本更新二进制和插件。`kswitch help` 的命令及选项列表与 zsh 的静态补全候选来自同一份命令定义；条目补全和 kube-ps1 的数据格式不变。
+
 ```sh
 kswitch                               # fzf 搜索并切换；没有 fzf 则用编号菜单
 kswitch dev                           # 兼容旧用法；重名时选择具体条目

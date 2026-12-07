@@ -42,12 +42,18 @@ function _get_current_kswtich_cluster_function() {
 }
 
 function _kswitch_complete() {
-    local -a commands candidates
-    commands=(use current ls show edit import probe rm backup restore tui help -e --env)
+    local -a commands candidates options
+    if (( CURRENT == 2 )); then
+        commands=("${(@f)$(command kswitch __command_metadata commands 2>/dev/null)}")
+        options=("${(@f)$(command kswitch __command_metadata flags use 2>/dev/null)}")
+        compadd -- "${commands[@]}" "${options[@]}"
+    else
+        options=("${(@f)$(command kswitch __command_metadata flags "${words[2]}" 2>/dev/null)}")
+        (( $#options )) && compadd -- "${options[@]}"
+    fi
     case "${words[2]}" in
         import)
             if (( CURRENT > 2 )); then
-                compadd -- --legacy --all-contexts --context --name --group --tags --description --no-edit --refresh --ssh --remote-path
                 _files
                 return
             fi
@@ -62,10 +68,6 @@ function _kswitch_complete() {
             (( CURRENT > 2 )) && return
             ;;
     esac
-    (( CURRENT == 2 )) && compadd -- "${commands[@]}"
-    if [[ "${words[2]}" == use ]]; then
-        compadd -- -e --env
-    fi
     candidates=("${(@f)$(command kswitch __complete 2>/dev/null)}")
     compadd -- "${candidates[@]}"
 }

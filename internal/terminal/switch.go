@@ -6,18 +6,8 @@ import (
 	"strings"
 )
 
-func (a app) use(args []string) error {
-	local := false
-	if len(args) > 0 && (args[0] == "-e" || args[0] == "--env") {
-		local, args = true, args[1:]
-	}
-	if len(args) > 0 && args[0] == "--" {
-		args = args[1:]
-	}
-	if len(args) > 1 {
-		return flagSyntax
-	}
-	item, err := a.choose(strings.Join(args, ""))
+func (a app) use(query string, local bool) error {
+	item, err := a.choose(query)
 	if err != nil {
 		return err
 	}
@@ -79,18 +69,4 @@ func (a app) current(prompt bool) error {
 		fmt.Fprintf(a.out, tr("Managed: %s (%s)\n"), display(name), active.Managed.ID)
 	}
 	return nil
-}
-
-func promptArgs(args []string) bool {
-	return len(args) == 1 && args[0] == "--prompt"
-}
-
-func (a app) currentCommand(args []string) error {
-	if len(args) == 0 {
-		return a.current(false)
-	}
-	if promptArgs(args) {
-		return a.current(true)
-	}
-	return flagSyntax
 }

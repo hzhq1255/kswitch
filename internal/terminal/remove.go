@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/hzhq1255/kswitch/internal/commands/activation"
+	"github.com/spf13/cobra"
 )
 
 func (a app) remove(query string) error {
@@ -45,12 +46,14 @@ func writeRemovalPreview(out io.Writer, lang language, preview activation.Remova
 	fmt.Fprintln(out, tr("Other shells may still reference this config; they cannot be checked here."))
 }
 
-func (a app) removeCommand(args []string) error {
-	if len(args) == 0 {
-		return a.remove("")
-	}
-	if len(args) > 1 {
-		return flagSyntax
-	}
-	return a.remove(args[0])
+func (a app) newRemoveCommand() *cobra.Command {
+	return exactCommand("rm [NAME|ID]", "Preview references, then confirm deletion", func(args []string) error {
+		if len(args) == 0 {
+			return a.remove("")
+		}
+		if len(args) > 1 {
+			return flagSyntax
+		}
+		return a.remove(args[0])
+	})
 }

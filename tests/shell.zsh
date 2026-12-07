@@ -42,6 +42,22 @@ EOF
     print -r -- y | kswitch import --no-edit "$sandbox/$name.yaml"
 done
 
+# 验证插件从二进制取命令和选项，而非维护第二张静态表。
+(
+    typeset -a offered=()
+    function compadd() { offered+=("$@"); }
+    function _files() { offered+=("file-completion"); }
+    words=(kswitch '')
+    CURRENT=2
+    _kswitch_complete
+    (( ${offered[(Ie)restore]} && ${offered[(Ie)--env]} && ${offered[(Ie)alpha]} ))
+    offered=()
+    words=(kswitch import '')
+    CURRENT=3
+    _kswitch_complete
+    (( ${offered[(Ie)--context]} && ${offered[(Ie)--description]} && ${offered[(Ie)file-completion]} ))
+)
+
 cp "$sandbox/global.yaml" "$HOME/.kube/config"
 if kswitch global; then
     print -u2 -- "switch unexpectedly overwrote a regular file"

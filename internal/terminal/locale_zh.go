@@ -43,29 +43,42 @@ var zhCN = map[string]string{
 	"library directory must be a real directory and mode 0700":         "配置库目录必须是权限为 0700 的普通目录。",
 	"invalid lock file":                                                "锁文件无效",
 
-	usage: `KSwitch 按 Kubernetes 上下文管理 kubeconfig。
-
-  kswitch [名称|ID]                       搜索并切换全局默认
-  kswitch use [-e|--env] [名称|ID]       切换环境；-e 需要 zsh 包装函数
-  kswitch current                        查看实际生效的配置
-  kswitch ls [--group 分组] [--status 状态] [搜索词]
-  kswitch show [名称|ID]                  查看详情
-  kswitch edit [名称|ID]                  编辑管理信息
-  kswitch import [选项] [文件]            选择上下文、编辑、预览并确认
-    --legacy                             读取旧版 ~/.kube/config-* 文件
-    --ssh 主机 [--remote-path 路径]        使用已有 OpenSSH 配置读取远端文件
-    --context 名称（可重复） | --all-contexts
-    --name 名称 --group 分组 --tags 标签1,标签2 --description 描述
-    --no-edit                            采用预填信息；仍需确认
-    --refresh                            按原来源及上下文刷新
-  kswitch probe [--timeout 5s] [名称|ID | --all]
-  kswitch rm [名称|ID]                    检查引用并确认删除
-  kswitch backup 文件                    导出带版本的备份
-  kswitch restore [--to 配置库] 文件      校验、预览并恢复到空库
-  kswitch tui                            打开全屏管理界面
-
-  在 ~/.config/kswitch/config.json 中设置 language：zh-CN、en 或 auto。
-`,
+	"KSwitch manages standalone Kubernetes contexts.": "KSwitch 按 Kubernetes 上下文管理 kubeconfig。",
+	"[NAME|ID]":                            "[名称|ID]",
+	" [NAME|ID]":                           " [名称|ID]",
+	" [QUERY]":                             " [搜索词]",
+	" [FILE]":                              " [文件]",
+	" FILE":                                " 文件",
+	"Search and switch the global default": "搜索并切换全局默认",
+	"Switch; -e requires the zsh wrapper":  "切换环境；-e 需要 zsh 包装函数",
+	"Switch the current zsh session":       "切换当前 zsh 会话",
+	"Show the effective kubeconfig":        "查看实际生效的配置",
+	"List, search and filter managed contexts":                             "列出、搜索并筛选受管上下文",
+	"Show config details":                                                  "查看详情",
+	"Edit management info":                                                 "编辑管理信息",
+	"Select contexts, edit, preview, confirm":                              "选择上下文、编辑、预览并确认",
+	"Probe the effective kubeconfig or managed entries":                    "探测实际生效的配置或受管条目",
+	"Preview references, then confirm deletion":                            "检查引用并确认删除",
+	"Export a private, versioned library backup":                           "导出带版本的私有备份",
+	"Validate, preview and restore to an empty library":                    "校验、预览并恢复到空库",
+	"Open the terminal library manager":                                    "打开全屏管理界面",
+	"Filter by group":                                                      "按分组筛选",
+	"Filter by status":                                                     "按状态筛选",
+	"Restore to this library instead of the active library":                "恢复到指定配置库，而非当前库",
+	"Probe all managed entries instead of selecting one":                   "探测全部受管条目，而非单个选中条目",
+	"Probe timeout (greater than 0 and at most 1m)":                        "探测超时（大于 0 且不超过 1 分钟）",
+	"Read old ~/.kube/config-* files":                                      "读取旧版 ~/.kube/config-* 文件",
+	"Read from a host using existing OpenSSH configuration":                "使用已有 OpenSSH 配置读取远端文件",
+	"Remote kubeconfig path (requires --ssh)":                              "远端 kubeconfig 路径（需要 --ssh）",
+	"Refresh matching source and context in place":                         "原位刷新匹配的来源和上下文",
+	"Import all contexts":                                                  "导入全部上下文",
+	"Use initial metadata without editing; still confirm":                  "采用预填信息；仍需确认",
+	"Select a context by name (repeatable)":                                "按名称选择上下文（可重复）",
+	"Initial display name":                                                 "初始显示名称",
+	"Initial group":                                                        "初始分组",
+	"Comma-separated initial tags":                                         "用逗号分隔的初始标签",
+	"Initial description":                                                  "初始描述",
+	`Set "language" (zh-CN, en or auto) in ~/.config/kswitch/config.json.`: "在 ~/.config/kswitch/config.json 中设置 language：zh-CN、en 或 auto。",
 	"ID\tNAME\tGROUP\tTAGS\tAPI SERVER\tK8S VERSION (LAST)\tPROBE (LAST)\tCONTEXT\tUSER\tNAMESPACE": "ID\t名称\t分组\t标签\tAPI 地址\t上次获取的 K8s 版本\t上次探测\t上下文\t用户引用\t命名空间",
 	"Ambiguous match; choose an ID or number.":                                                      "有多个匹配条目，请选择 ID 或编号。",
 	"Choose number or ID (/search, q to cancel): ":                                                  "选择编号或 ID（/关键词 搜索，q 取消）：",

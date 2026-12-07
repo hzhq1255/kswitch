@@ -3,6 +3,7 @@ package terminal
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/hzhq1255/kswitch/internal/catalog"
 	"github.com/hzhq1255/kswitch/internal/commands/importconfig"
+	"github.com/spf13/cobra"
 )
 
 type names []string
@@ -29,35 +31,38 @@ type importRequest struct {
 	refresh     bool
 }
 
-func (a app) importCommand(args []string) error {
-	var request importRequest
-	fs := flags("import")
-	legacy := fs.Bool("legacy", false, "")
-	host := fs.String("ssh", "", "")
-	fs.StringVar(&request.source.Path, "remote-path", "", "")
-	fs.BoolVar(&request.refresh, "refresh", false, "")
-	fs.BoolVar(&request.all, "all-contexts", false, "")
-	fs.BoolVar(&request.noEdit, "no-edit", false, "")
-	fs.Var(&request.contexts, "context", "")
-	fs.StringVar(&request.metadata.Name, "name", "", "")
-	fs.StringVar(&request.metadata.Group, "group", "", "")
-	tags := fs.String("tags", "", "")
-	fs.StringVar(&request.metadata.Description, "description", "", "")
-	if fs.Parse(args) != nil || fs.NArg() > 1 || (*legacy && (*host != "" || fs.NArg() > 0)) ||
-		(*host != "" && fs.NArg() > 0) || (request.source.Path != "" && *host == "") ||
-		(request.all && len(request.contexts) > 0) {
-		return flagSyntax
-	}
-	switch {
-	case *legacy:
-		request.source.Kind = importconfig.LegacyFiles
-	case *host != "":
-		request.source.Kind, request.source.Locator = importconfig.SSHHost, *host
-	case fs.Arg(0) != "":
-		request.source.Kind, request.source.Locator = importconfig.LocalFile, fs.Arg(0)
-	}
-	request.metadata.Tags = parseTags(*tags)
-	return a.runImport(request)
+func (a app) newImportCommand() *cobra.Command {
+	return flagCommand("import [FILE]", "Select contexts, edit, preview, confirm", func(fs *flag.FlagSet) func([]string) error {
+		var request importRequest
+		legacy := fs.Bool("legacy", false, "Read old ~/.kube/config-* files")
+		host := fs.String("ssh", "", "Read from a host using existing OpenSSH configuration")
+		fs.StringVar(&request.source.Path, "remote-path", "", "Remote kubeconfig path (requires --ssh)")
+		fs.BoolVar(&request.refresh, "refresh", false, "Refresh matching source and context in place")
+		fs.BoolVar(&request.all, "all-contexts", false, "Import all contexts")
+		fs.BoolVar(&request.noEdit, "no-edit", false, "Use initial metadata without editing; still confirm")
+		fs.Var(&request.contexts, "context", "Select a context by name (repeatable)")
+		fs.StringVar(&request.metadata.Name, "name", "", "Initial display name")
+		fs.StringVar(&request.metadata.Group, "group", "", "Initial group")
+		tags := fs.String("tags", "", "Comma-separated initial tags")
+		fs.StringVar(&request.metadata.Description, "description", "", "Initial description")
+		return func(args []string) error {
+			if len(args) > 1 || (*legacy && (*host != "" || len(args) > 0)) ||
+				(*host != "" && len(args) > 0) || (request.source.Path != "" && *host == "") ||
+				(request.all && len(request.contexts) > 0) {
+				return flagSyntax
+			}
+			switch {
+			case *legacy:
+				request.source.Kind = importconfig.LegacyFiles
+			case *host != "":
+				request.source.Kind, request.source.Locator = importconfig.SSHHost, *host
+			case len(args) > 0 && args[0] != "":
+				request.source.Kind, request.source.Locator = importconfig.LocalFile, args[0]
+			}
+			request.metadata.Tags = parseTags(*tags)
+			return a.runImport(request)
+		}
+	})
 }
 
 func (a app) runImport(request importRequest) error {

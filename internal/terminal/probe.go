@@ -3,6 +3,7 @@ package terminal
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"time"
@@ -10,29 +11,33 @@ import (
 	"github.com/hzhq1255/kswitch/internal/catalog"
 	"github.com/hzhq1255/kswitch/internal/commands/directory"
 	"github.com/hzhq1255/kswitch/internal/kube"
+	"github.com/spf13/cobra"
 )
 
 const defaultProbeTimeout = 5 * time.Second
 
-func (a app) probe(args []string) error {
-	fs := flags("probe")
-	all := fs.Bool("all", false, "")
-	timeout := fs.Duration("timeout", defaultProbeTimeout, "")
-	if fs.Parse(args) != nil || fs.NArg() > 1 || (*all && fs.NArg() > 0) || *timeout <= 0 || *timeout > time.Minute {
-		return flagSyntax
-	}
-	switch {
-	case *all:
-		return a.probeAll(context.Background(), *timeout)
-	case fs.NArg() == 1:
-		item, err := a.choose(fs.Arg(0))
-		if err != nil {
-			return err
+func (a app) newProbeCommand() *cobra.Command {
+	return flagCommand("probe [NAME|ID]", "Probe the effective kubeconfig or managed entries", func(fs *flag.FlagSet) func([]string) error {
+		all := fs.Bool("all", false, "Probe all managed entries instead of selecting one")
+		timeout := fs.Duration("timeout", defaultProbeTimeout, "Probe timeout (greater than 0 and at most 1m)")
+		return func(args []string) error {
+			if len(args) > 1 || (*all && len(args) > 0) || *timeout <= 0 || *timeout > time.Minute {
+				return flagSyntax
+			}
+			switch {
+			case *all:
+				return a.probeAll(context.Background(), *timeout)
+			case len(args) == 1:
+				item, err := a.choose(args[0])
+				if err != nil {
+					return err
+				}
+				return a.probeItem(context.Background(), item, *timeout)
+			default:
+				return a.probeCurrent(*timeout)
+			}
 		}
-		return a.probeItem(context.Background(), item, *timeout)
-	default:
-		return a.probeCurrent(*timeout)
-	}
+	})
 }
 
 func (a app) probeItem(ctx context.Context, item directory.Item, timeout time.Duration) error {

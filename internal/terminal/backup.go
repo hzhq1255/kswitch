@@ -2,12 +2,14 @@ package terminal
 
 import (
 	"cmp"
+	"flag"
 	"fmt"
 	"io"
 	"maps"
 	"slices"
 
 	"github.com/hzhq1255/kswitch/internal/commands/transfer"
+	"github.com/spf13/cobra"
 )
 
 func (a app) backup(path string) error {
@@ -19,13 +21,16 @@ func (a app) backup(path string) error {
 	return nil
 }
 
-func (a app) restore(args []string) error {
-	fs := flags("restore")
-	root := fs.String("to", "", "")
-	if fs.Parse(args) != nil || fs.NArg() != 1 {
-		return flagSyntax
-	}
-	return a.restoreTo(fs.Arg(0), *root)
+func (a app) newRestoreCommand() *cobra.Command {
+	return flagCommand("restore FILE", "Validate, preview and restore to an empty library", func(fs *flag.FlagSet) func([]string) error {
+		root := fs.String("to", "", "Restore to this library instead of the active library")
+		return func(args []string) error {
+			if len(args) != 1 {
+				return flagSyntax
+			}
+			return a.restoreTo(args[0], *root)
+		}
+	})
 }
 
 func (a app) restoreTo(path, root string) error {
@@ -49,9 +54,11 @@ func writeRestorePreview(out io.Writer, lang language, preview transfer.RestoreP
 	fmt.Fprintln(out, tr("Probe results are historical. Global default and KUBECONFIG will not change."))
 }
 
-func (a app) backupCommand(args []string) error {
-	if len(args) != 1 {
-		return flagSyntax
-	}
-	return a.backup(args[0])
+func (a app) newBackupCommand() *cobra.Command {
+	return exactCommand("backup FILE", "Export a private, versioned library backup", func(args []string) error {
+		if len(args) != 1 {
+			return flagSyntax
+		}
+		return a.backup(args[0])
+	})
 }

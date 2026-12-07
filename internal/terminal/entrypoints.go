@@ -1,12 +1,18 @@
 package terminal
 
-import "fmt"
+import (
+	"fmt"
 
-func (a app) tuiCommand(args []string) error {
-	if len(args) != 0 {
-		return flagSyntax
-	}
-	return a.tui()
+	"github.com/spf13/cobra"
+)
+
+func (a app) newTUICommand() *cobra.Command {
+	return exactCommand("tui", "Open the terminal library manager", func(args []string) error {
+		if len(args) != 0 {
+			return flagSyntax
+		}
+		return a.tui()
+	})
 }
 
 // 补全允许尾随参数，但只有不带参数时绕过语言偏好。
