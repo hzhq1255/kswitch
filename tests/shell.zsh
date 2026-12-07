@@ -19,7 +19,8 @@ print -r -- '{"language":"en"}' > "$XDG_CONFIG_HOME/kswitch/config.json"
 source "$plugin"
 zsh -fc '
     autoload -Uz compinit
-    compinit -D
+    # 保留补全审计，忽略不安全项，避免在无终端时请求确认。
+    compinit -D -i
     source "$1"
     [[ ${_comps[kswitch]} == _kswitch_complete ]]
 ' completion "$plugin"
