@@ -32,7 +32,6 @@ func isolate(t *testing.T) sandbox {
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("KSWITCH_HOME", root)
 	t.Setenv("KUBECONFIG", "")
-	t.Setenv("KSWITCH_NO_FZF", "1")
 	settingsPath := filepath.Join(home, ".config", "kswitch", library.SettingsFilename)
 	put(t, settingsPath, `{"language":"en"}`)
 	return sandbox{home, root, settingsPath, store}

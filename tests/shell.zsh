@@ -11,7 +11,7 @@ trap '
 ' EXIT
 export HOME="$sandbox/home" KSWITCH_HOME="$sandbox/library with spaces"
 export XDG_CONFIG_HOME="$sandbox/english"
-export PATH="${binary:h}:$PATH" KSWITCH_NO_FZF=1
+export PATH="${binary:h}:$PATH"
 unset KUBECONFIG
 mkdir -m 700 "$HOME" "$HOME/.kube"
 mkdir -p -m 700 "$XDG_CONFIG_HOME/kswitch"
@@ -57,6 +57,11 @@ done
     CURRENT=3
     _kswitch_complete
     (( ${offered[(Ie)--context]} && ${offered[(Ie)--description]} && ${offered[(Ie)file-completion]} ))
+    offered=()
+    words=(kswitch current --)
+    _kswitch_complete
+    (( ${offered[(Ie)--get-config-name]} && ${offered[(Ie)--get-context]} &&
+       ${offered[(Ie)--get-user]} && ${offered[(Ie)--get-cluster]} ))
 )
 
 cp "$sandbox/global.yaml" "$HOME/.kube/config"
@@ -70,6 +75,10 @@ mv "$HOME/.kube/config" "$HOME/.kube/config.original"
 
 kswitch global
 [[ -z ${KUBECONFIG-} && -L "$HOME/.kube/config" ]]
+[[ $(kswitch current --get-config-name) == global ]]
+[[ $(kswitch current --get-context) == context-global ]]
+[[ $(kswitch current --get-user) == operator ]]
+[[ $(kswitch current --get-cluster) == cluster ]]
 initial=$(readlink "$HOME/.kube/config")
 
 mkfifo "$sandbox/ready-alpha" "$sandbox/go-alpha" "$sandbox/ready-beta" "$sandbox/go-beta"

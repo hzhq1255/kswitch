@@ -4,10 +4,16 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/spf13/cobra"
 )
 
 func (a app) use(query string, local bool) error {
-	item, err := a.choose(query)
+	title := "Global default · Choose a context"
+	if local {
+		title = "Current session · Choose a context"
+	}
+	item, err := a.chooseWithTitle(query, title)
 	if err != nil {
 		return err
 	}
@@ -37,7 +43,59 @@ func (a app) switchDefault(id string) error {
 	return err
 }
 
-func (a app) current(prompt bool) error {
+type currentOutput string
+
+const (
+	currentDetails    currentOutput = ""
+	currentPrompt     currentOutput = "prompt"
+	currentConfigName currentOutput = "get-config-name"
+	currentContext    currentOutput = "get-context"
+	currentUser       currentOutput = "get-user"
+	currentCluster    currentOutput = "get-cluster"
+)
+
+var currentFields = [...]struct {
+	mode currentOutput
+	help string
+}{
+	{currentConfigName, "Print only the effective config name"},
+	{currentContext, "Print only the effective context name"},
+	{currentUser, "Print only the kubeconfig user name"},
+	{currentCluster, "Print only the kubeconfig cluster name"},
+}
+
+func currentMode(args []string) (currentOutput, bool) {
+	if len(args) == 0 {
+		return currentDetails, true
+	}
+	if len(args) == 1 {
+		if args[0] == "--prompt" {
+			return currentPrompt, true
+		}
+		for _, field := range currentFields {
+			if args[0] == "--"+string(field.mode) {
+				return field.mode, true
+			}
+		}
+	}
+	return currentDetails, false
+}
+
+func (a app) newCurrentCommand() *cobra.Command {
+	cmd := exactCommand(currentCommandName, "Show the effective kubeconfig", func(args []string) error {
+		mode, ok := currentMode(args)
+		if !ok {
+			return flagSyntax
+		}
+		return a.current(mode)
+	})
+	for _, field := range currentFields {
+		cmd.Flags().Bool(string(field.mode), false, field.help)
+	}
+	return cmd
+}
+
+func (a app) current(mode currentOutput) error {
 	active, err := a.environment.Current(os.Getenv("KUBECONFIG"))
 	if err != nil {
 		return err
@@ -47,9 +105,24 @@ func (a app) current(prompt bool) error {
 	if active.Managed != nil {
 		name = active.Managed.Name
 	}
-	if prompt {
+	if mode == currentPrompt {
 		fmt.Fprintf(a.out, "%s\n%s\n%s\n", display(name), display(details.Context), display(details.Namespace))
 		return nil
+	}
+	if mode != currentDetails {
+		var value string
+		switch mode {
+		case currentConfigName:
+			value = name
+		case currentContext:
+			value = details.Context
+		case currentUser:
+			value = details.User
+		case currentCluster:
+			value = details.Cluster
+		}
+		_, err := fmt.Fprintln(a.out, display(value))
+		return err
 	}
 	tr := a.lang.text
 	fmt.Fprintf(a.out, tr("Context: %s\nAPI Server: %s\nUser: %s\nNamespace: %s\n"),

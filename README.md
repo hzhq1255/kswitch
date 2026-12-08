@@ -4,7 +4,7 @@ KSwitch 按 Kubernetes context 管理 kubeconfig。每个条目有独立 ID、�
 
 ## 安装
 
-支持 macOS 和 Linux。需要 Go 1.25 或更新版本及 C 编译器（macOS Command Line Tools，Linux 的 GCC 或 Clang）。SQLite 随源码构建，不需要单独安装。使用 SSH 导入时需安装 OpenSSH 客户端；fzf 可选。
+支持 macOS 和 Linux。需要 Go 1.25 或更新版本及 C 编译器（macOS Command Line Tools，Linux 的 GCC 或 Clang）。SQLite 随源码构建，不需要单独安装。使用 SSH 导入时需安装 OpenSSH 客户端；切换搜索不需要 fzf。
 
 ```sh
 git clone --branch mvp https://github.com/hzhq1255/kswitch.git
@@ -25,17 +25,25 @@ source /path/to/kswitch/kswitch.plugin.zsh
 从同一版本更新二进制和插件。`kswitch help` 的命令及选项列表与 zsh 的静态补全候选来自同一份命令定义；条目补全和 kube-ps1 的数据格式不变。
 
 ```sh
-kswitch                               # fzf 搜索并切换；没有 fzf 则用编号菜单
+kswitch                               # 在内置选择器中搜索并切换
 kswitch dev                           # 兼容旧用法；重名时选择具体条目
 kswitch use 9abd…                     # 用 ls 输出中的完整 ID 消除歧义
 kswitch -e dev                        # 经 zsh 包装函数作用于当前会话
 kswitch use --env dev                 # 与 -e 相同
 kswitch current                       # 查看实际生效的 context 和来源
+kswitch current --get-config-name      # 只输出配置名称
+kswitch current --get-context          # 只输出 context 名称
+kswitch current --get-user             # 只输出 kubeconfig 的用户引用名
+kswitch current --get-cluster          # 只输出 kubeconfig 的集群引用名
 kswitch ls --group dev west           # 按分组过滤，再搜索名称、分组或标签
 kswitch show dev
 kswitch edit dev
 kswitch tui                           # 打开全屏终端管理界面
 ```
+
+切换选择器的标题会标明「全局默认」或「当前会话」。条目按名称显示，列表下方是当前选中项的详情。直接输入可按名称、分组或标签筛选；按 `↑` / `↓` 移动、`Enter` 确认、`Esc` 取消。非交互输入仍使用编号菜单。完整 ID 可从 `ls` 获取并传给脚本，不在切换列表中显示。
+
+`current --get-*` 每次只接受一个选项，成功时输出一行，不带字段标签。`--get-config-name` 对受管配置返回条目名称，对库外配置返回 context 名称。当前 context 未配置用户时，`--get-user` 输出空行；它不会向集群查询实际身份。
 
 首次运行时，KSwitch 会在 `~/.config/kswitch/config.json`（有 `XDG_CONFIG_HOME` 时在其 `kswitch` 子目录）生成默认设置：
 

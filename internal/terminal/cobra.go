@@ -65,15 +65,8 @@ func (a app) cobraRoot() *cobra.Command {
 		}
 	})
 	use.Flags().BoolP("env", "e", false, "Switch the current zsh session")
-	current := exactCommand(currentCommandName, "Show the effective kubeconfig", func(args []string) error {
-		prompt := promptArgs(args)
-		if len(args) != 0 && !prompt {
-			return flagSyntax
-		}
-		return a.current(prompt)
-	})
 	root.AddCommand(
-		use, current,
+		use, a.newCurrentCommand(),
 		a.newListCommand(), a.newShowCommand(), a.newEditCommand(), a.newImportCommand(),
 		a.newProbeCommand(), a.newRemoveCommand(), a.newBackupCommand(), a.newRestoreCommand(), a.newTUICommand(),
 	)
@@ -150,8 +143,4 @@ func writeCommandMetadata(out io.Writer, root *cobra.Command, args []string) {
 
 func envArg(arg string) bool {
 	return arg == "-e" || arg == "--env"
-}
-
-func promptArgs(args []string) bool {
-	return len(args) == 1 && args[0] == "--prompt"
 }

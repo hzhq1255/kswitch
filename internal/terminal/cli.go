@@ -57,6 +57,9 @@ func run(args []string, in io.Reader, out, stderr io.Writer) (err error) {
 }
 
 func shellDataCommand(args []string) bool {
-	return (len(args) == 1 && args[0] == "__complete") ||
-		(len(args) > 0 && args[0] == currentCommandName && promptArgs(args[1:]))
+	if len(args) == 2 && args[0] == currentCommandName {
+		_, valid := currentMode(args[1:])
+		return valid
+	}
+	return len(args) == 1 && args[0] == "__complete"
 }

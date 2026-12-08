@@ -82,6 +82,33 @@ func TestCobraUsePreservesRootShorthandAndPositionalFlags(t *testing.T) {
 	}
 }
 
+func TestCurrentGettersUseEffectiveConfig(t *testing.T) {
+	env := isolate(t)
+	path := filepath.Join(env.home, "external.yaml")
+	put(t, path, strings.Replace(config("https://external.example.invalid", "test-token"), "user: operator, ", "", 1))
+	t.Setenv("KUBECONFIG", path)
+	for _, tc := range []struct{ flag, want string }{
+		{"--get-config-name", "shared\n"},
+		{"--get-context", "shared\n"},
+		{"--get-user", "\n"},
+		{"--get-cluster", "cluster\n"},
+	} {
+		t.Run(tc.flag, func(t *testing.T) {
+			var out, stderr bytes.Buffer
+			code := Execute([]string{"current", tc.flag}, strings.NewReader(""), &out, &stderr)
+			if code != 0 || out.String() != tc.want || stderr.Len() != 0 {
+				t.Errorf("exit %d, stdout %q, stderr %q; want stdout %q", code, &out, &stderr, tc.want)
+			}
+		})
+	}
+	t.Setenv("KUBECONFIG", filepath.Join(env.home, "missing.yaml"))
+	var out, stderr bytes.Buffer
+	code := Execute([]string{"current", "--get-context"}, strings.NewReader(""), &out, &stderr)
+	if code != 1 || out.Len() != 0 || stderr.Len() == 0 {
+		t.Errorf("exit %d, stdout %q, stderr %q; want error only on stderr", code, &out, &stderr)
+	}
+}
+
 func TestCobraCommandsPreserveSyntaxErrorsAndStreams(t *testing.T) {
 	isolate(t)
 	for _, args := range [][]string{
@@ -89,6 +116,9 @@ func TestCobraCommandsPreserveSyntaxErrorsAndStreams(t *testing.T) {
 		{"current", "--prompt=true"},
 		{"current", "--", "--prompt"},
 		{"current", "--prompt", "--"},
+		{"current", "--get-context", "--get-user"},
+		{"current", "--prompt", "--get-cluster"},
+		{"current", "--get-config-name=true"},
 		{"use", "name", "-e"},
 		{"use", "-e", "name", "--env"},
 		{"--", "name"},

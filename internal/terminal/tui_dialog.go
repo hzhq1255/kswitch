@@ -302,7 +302,7 @@ func (u *terminalUI) run(title string, operation func(app) error) {
 		var output bytes.Buffer
 		a := u.backend
 		a.out = &output
-		a.terminal = false // 不在 TUI 的备用屏幕中启动 fzf。
+		a.terminal = false // TUI 已接管终端，不能再启动独立选择器。
 		a.console = console{
 			out:          &output,
 			askFunc:      u.ask,

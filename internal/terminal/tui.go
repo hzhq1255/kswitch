@@ -356,7 +356,7 @@ func (u *terminalUI) entryAction(title string, action func(app, directory.Item) 
 }
 
 func (u *terminalUI) currentContext() {
-	u.run("Current context", func(a app) error { return a.current(false) })
+	u.run("Current context", func(a app) error { return a.current(currentDetails) })
 }
 
 func (u *terminalUI) backup() {

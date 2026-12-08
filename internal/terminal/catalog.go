@@ -5,9 +5,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
-	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -69,6 +66,10 @@ func writeWideTable(out io.Writer, lines [][]string) {
 }
 
 func (a app) choose(query string) (directory.Item, error) {
+	return a.chooseWithTitle(query, "Choose a context")
+}
+
+func (a app) chooseWithTitle(query, title string) (directory.Item, error) {
 	rows, err := a.directory.Catalog()
 	if err != nil {
 		return directory.Item{}, err
@@ -80,16 +81,20 @@ func (a app) choose(query string) (directory.Item, error) {
 	if len(rows) == 0 {
 		return directory.Item{}, errors.New("no matching entries")
 	}
-	if a.terminal && os.Getenv("KSWITCH_NO_FZF") == "" {
-		if fzf, err := exec.LookPath("fzf"); err == nil {
-			return a.chooseFzf(fzf, rows)
+	if a.terminal {
+		item, err := a.chooseOnScreen(nil, rows, title)
+		if !errors.Is(err, errSelectorUnavailable) {
+			return item, err
 		}
 	}
 	if query != "" {
-		fmt.Fprintln(a.console.out, a.lang.text("Ambiguous match; choose an ID or number."))
+		fmt.Fprintln(a.console.out, a.lang.text("Ambiguous match; choose a number or enter an ID."))
 	}
+	labels := a.choiceLabels(rows)
+	numbers := make(map[string]int, len(rows))
 	for i, item := range rows {
-		fmt.Fprintf(a.console.out, "%d. %s\n", i+1, choiceLine(item))
+		numbers[item.ID] = i + 1
+		fmt.Fprintf(a.console.out, "%d. %s\n", i+1, labels[i])
 	}
 	for {
 		answer, err := a.console.ask(a.lang.text("Choose number or ID (/search, q to cancel): "))
@@ -101,7 +106,8 @@ func (a app) choose(query string) (directory.Item, error) {
 		}
 		if strings.HasPrefix(answer, "/") {
 			for _, item := range directory.Filter(rows, answer[1:], "", "") {
-				fmt.Fprintln(a.console.out, choiceLine(item))
+				number := numbers[item.ID]
+				fmt.Fprintf(a.console.out, "%d. %s\n", number, labels[number-1])
 			}
 			continue
 		}
@@ -118,37 +124,43 @@ func (a app) choose(query string) (directory.Item, error) {
 }
 
 func choiceLine(item directory.Item) string {
-	return strings.Join(choiceFields(item), " | ")
+	fields := []string{display(item.Name)}
+	for _, value := range []string{item.Group, strings.Join(item.Tags, ", "), item.Server} {
+		if strings.TrimSpace(value) != "" {
+			fields = append(fields, display(value))
+		}
+	}
+	return strings.Join(fields, " | ")
 }
 
-func choiceFields(item directory.Item) []string {
-	return []string{item.ID, display(item.Name), display(item.Group), display(strings.Join(item.Tags, ",")), display(item.Server)}
-}
+func (a app) choiceLabels(rows []directory.Item) []string {
+	labels := make([]string, len(rows))
+	counts := make(map[string]int, len(rows))
+	for i, item := range rows {
+		labels[i] = choiceLine(item)
+		counts[labels[i]]++
+	}
 
-func (a app) chooseFzf(fzf string, rows []directory.Item) (directory.Item, error) {
-	lines := make([]string, 0, len(rows))
-	for _, item := range rows {
-		lines = append(lines, strings.Join(choiceFields(item), "\t"))
+	// 只给显示内容相同的条目补充原上下文等信息；仍然相同则用原始编号区分。
+	detailedCounts := make(map[string]int, len(rows))
+	for i, item := range rows {
+		if counts[labels[i]] > 1 {
+			labels[i] += " | " + fmt.Sprintf(a.lang.text("Context: %s"), display(item.Context))
+			if item.User != "" {
+				labels[i] += " | " + fmt.Sprintf(a.lang.text("User: %s"), display(item.User))
+			}
+			if item.Namespace != "" {
+				labels[i] += " | " + fmt.Sprintf(a.lang.text("Namespace: %s"), display(item.Namespace))
+			}
+		}
+		detailedCounts[labels[i]]++
 	}
-	cmd := exec.Command(fzf, "--no-multi", "--delimiter=\t", "--nth=1,2,3,4")
-	cmd.Env = slices.DeleteFunc(os.Environ(), func(value string) bool {
-		return strings.HasPrefix(value, "FZF_DEFAULT_OPTS=") || strings.HasPrefix(value, "FZF_DEFAULT_OPTS_FILE=")
-	})
-	cmd.Stdin = strings.NewReader(strings.Join(lines, "\n") + "\n")
-	cmd.Stderr = a.console.out
-	data, err := cmd.Output()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && (exit.ExitCode() == 1 || exit.ExitCode() == 130) {
-		return directory.Item{}, errCancelled
+	for i, label := range labels {
+		if detailedCounts[label] > 1 {
+			labels[i] += " | #" + strconv.Itoa(i+1)
+		}
 	}
-	if err != nil {
-		return directory.Item{}, errors.New("fzf selection failed")
-	}
-	answer := strings.TrimSuffix(string(data), "\n")
-	if index := slices.Index(lines, answer); index >= 0 {
-		return rows[index], nil
-	}
-	return directory.Item{}, errors.New("invalid fzf selection")
+	return labels
 }
 
 func (a app) show(query string) error {
