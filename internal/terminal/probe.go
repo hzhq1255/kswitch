@@ -53,7 +53,7 @@ func (a app) probeCurrent(timeout time.Duration) error {
 		return err
 	}
 	if report.Status != kube.Available {
-		return errors.New("current identity check did not succeed")
+		return a.probeStatusError(report.Status)
 	}
 	return nil
 }
@@ -70,7 +70,7 @@ func (a app) probeAll(ctx context.Context, timeout time.Duration) error {
 }
 
 func (a app) probeEntries(ctx context.Context, targets []catalog.Entry, timeout time.Duration) error {
-	var failed bool
+	var firstFailure error
 	var completed int
 	var cancelled error
 	for _, item := range targets {
@@ -87,8 +87,13 @@ func (a app) probeEntries(ctx context.Context, targets []catalog.Entry, timeout 
 			fmt.Fprintf(a.out, "%s (%s): %s\n", display(item.Name), item.ID, display(a.lang.text(err.Error())))
 		} else {
 			a.probeLine(item.Name, item.ID, result)
+			if result.Status != kube.Available {
+				err = a.probeStatusError(result.Status)
+			}
 		}
-		failed = failed || err != nil || result.Status != kube.Available
+		if firstFailure == nil {
+			firstFailure = err
+		}
 		completed++
 	}
 	if cancelled != nil {
@@ -97,10 +102,17 @@ func (a app) probeEntries(ctx context.Context, targets []catalog.Entry, timeout 
 		}
 		fmt.Fprintln(a.out, a.lang.text("Probe canceled; completed results were kept."))
 	}
-	if failed {
+	if firstFailure != nil {
+		if len(targets) == 1 {
+			return firstFailure
+		}
 		return errors.New("one or more identity checks did not succeed")
 	}
 	return nil
+}
+
+func (a app) probeStatusError(status string) error {
+	return fmt.Errorf(a.lang.text("probe failed: %s"), a.lang.text(status))
 }
 
 func (a app) probeLine(name, id string, result kube.Result) {

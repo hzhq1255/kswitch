@@ -97,7 +97,8 @@ func (l language) dependencies(values []string) string {
 }
 
 var probeStatusNames = []string{"not probed", kube.Available, kube.Authentication, kube.Forbidden, kube.TLSError,
-	kube.Network, kube.Timeout, kube.Invalid, kube.ExternalAuth, kube.Unverified}
+	kube.Network, kube.Timeout, kube.Invalid, kube.ExternalAuth, kube.Unverified,
+	kube.UnsupportedReview, kube.InvalidReviewResponse, kube.ReviewServerError, kube.UnexpectedReviewStatus}
 
 func (l language) canonicalProbeStatus(value string) string {
 	if l == simplifiedChinese {

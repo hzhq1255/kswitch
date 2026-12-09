@@ -11,49 +11,166 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	api "k8s.io/client-go/tools/clientcmd/api"
 )
 
+const probeTestIdentity = `{"kind":"SelfSubjectReview","status":{"userInfo":{"username":"test-user"}}}`
+
 func TestProbeClassifiesWithoutConflatingVersionAndIdentity(t *testing.T) {
+	const identity = probeTestIdentity
 	for _, tc := range []struct {
-		name, username, want string
-		code                 int
+		name, want string
+		code, beta int
+		response   string
 	}{
-		{"available", "test-user", Available, 201},
-		{"anonymous", "system:anonymous", Authentication, 201},
-		{"authentication", "", Authentication, 401},
-		{"permission", "", Forbidden, 403},
-		{"unsupported review", "", Unverified, 404},
-		{"invalid identity response", "", Unverified, 200},
+		{name: "created", want: Available, code: 201, response: identity},
+		{name: "ok", want: Available, code: 200, response: identity},
+		{name: "anonymous", want: Authentication, code: 201, response: strings.Replace(identity, "test-user", "system:anonymous", 1)},
+		{name: "authentication", want: Authentication, code: 401},
+		{name: "permission", want: Forbidden, code: 403},
+		{name: "fallback after not found", want: Available, code: 404, beta: 201, response: identity},
+		{name: "fallback after method not allowed", want: Available, code: 405, beta: 200, response: identity},
+		{name: "fallback after gone", want: Available, code: 410, beta: 201, response: identity},
+		{name: "both endpoints unavailable", want: UnsupportedReview, code: 404, beta: 410},
+		{name: "beta authentication failure", want: Authentication, code: 404, beta: 401},
+		{name: "beta permission denied", want: Forbidden, code: 404, beta: 403},
+		{name: "missing identity", want: InvalidReviewResponse, code: 200, response: `{"kind":"SelfSubjectReview"}`},
+		{name: "wrong review kind", want: InvalidReviewResponse, code: 201, response: strings.Replace(identity, "SelfSubjectReview", "Status", 1)},
+		{name: "malformed response", want: InvalidReviewResponse, code: 201, response: `{"not-json":`},
+		{name: "trailing data", want: InvalidReviewResponse, code: 200, response: identity + `{}`},
+		{name: "oversized response", want: InvalidReviewResponse, code: 200, response: identity + strings.Repeat(" ", 256<<10)},
+		{name: "no content", want: InvalidReviewResponse, code: 204},
+		{name: "server error", want: ReviewServerError, code: 500},
+		{name: "gateway error", want: ReviewServerError, code: 503},
+		{name: "redirect", want: UnexpectedReviewStatus, code: 307},
+		{name: "unexpected client error", want: UnexpectedReviewStatus, code: 429},
+		{name: "connection closed without response", want: Network},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			var v1Requests, betaRequests atomic.Int32
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Header.Get("Authorization") != "Bearer test-only" {
 					t.Error("test kubeconfig bearer token was not used")
 				}
+				var apiVersion string
+				var code int
 				switch r.Method + " " + r.URL.Path {
 				case "GET /prefix/version":
 					fmt.Fprint(w, `{"gitVersion":"v1.33.7-test"}`)
+					return
 				case "POST /prefix/apis/authentication.k8s.io/v1/selfsubjectreviews":
-					w.WriteHeader(tc.code)
-					fmt.Fprintf(w, `{"kind":"SelfSubjectReview","status":{"userInfo":{"username":%q}}}`, tc.username)
+					v1Requests.Add(1)
+					apiVersion, code = "authentication.k8s.io/v1", tc.code
+				case "POST /prefix/apis/authentication.k8s.io/v1beta1/selfsubjectreviews":
+					if v1Requests.Load() != 1 || tc.beta == 0 {
+						t.Error("unexpected request to the beta endpoint")
+						w.WriteHeader(404)
+						return
+					}
+					betaRequests.Add(1)
+					apiVersion, code = "authentication.k8s.io/v1beta1", tc.beta
 				default:
 					t.Errorf("unexpected endpoint: %s %s", r.Method, r.URL.Path)
 					w.WriteHeader(404)
+					return
 				}
+				body, err := io.ReadAll(r.Body)
+				want := fmt.Sprintf(`{"apiVersion":%q,"kind":"SelfSubjectReview"}`, apiVersion)
+				if err != nil || string(body) != want || r.Header.Get("Content-Type") != "application/json" {
+					t.Error("unexpected identity review payload or content type")
+				}
+				if code == 0 {
+					conn, _, err := w.(http.Hijacker).Hijack()
+					if err != nil {
+						t.Errorf("hijack test connection: %v", err)
+						return
+					}
+					conn.Close()
+					return
+				}
+				if code == http.StatusTemporaryRedirect {
+					w.Header().Set("Location", "/redirect-must-not-be-followed")
+				}
+				w.WriteHeader(code)
+				fmt.Fprint(w, tc.response)
 			}))
 			defer server.Close()
-			ca := base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
-			input := strings.Replace(testProbeConfig(server.URL+"/prefix"), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1)
-			config, err := Parse([]byte(input))
-			if err != nil {
-				t.Fatal(err)
-			}
+			config := trustedProbeConfig(t, server, "/prefix")
 			if got := NewProber().Probe(context.Background(), config, time.Second); got.Status != tc.want || got.Version != "v1.33.7-test" {
 				t.Fatalf("probe %+v; want %s with independent version", got, tc.want)
 			}
+			var wantBetaRequests int32
+			if tc.beta != 0 {
+				wantBetaRequests = 1
+			}
+			if v1Requests.Load() != 1 || betaRequests.Load() != wantBetaRequests {
+				t.Fatalf("review requests: v1=%d, v1beta1=%d; want 1 and %d", v1Requests.Load(), betaRequests.Load(), wantBetaRequests)
+			}
 		})
+	}
+}
+
+func TestProbeFallbackSharesDeadline(t *testing.T) {
+	const limit = 2 * time.Second
+	var betaRequests atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var code int
+		switch r.Method + " " + r.URL.Path {
+		case "GET /version":
+			fmt.Fprint(w, `{"gitVersion":"v1.33.7"}`)
+			return
+		case "POST /apis/authentication.k8s.io/v1/selfsubjectreviews":
+			code = http.StatusNotFound
+		case "POST /apis/authentication.k8s.io/v1beta1/selfsubjectreviews":
+			betaRequests.Add(1)
+			code = http.StatusCreated
+		default:
+			t.Errorf("unexpected endpoint: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		// 每个请求单独都能按时完成，两个请求合计超过总时限。
+		select {
+		case <-r.Context().Done():
+		case <-time.After(limit * 3 / 5):
+			w.WriteHeader(code)
+			fmt.Fprint(w, probeTestIdentity)
+		}
+	}))
+	defer server.Close()
+	config := trustedProbeConfig(t, server, "")
+	got := NewProber().Probe(context.Background(), config, limit)
+	if got.Status != Timeout || got.Version != "v1.33.7" || betaRequests.Load() != 1 {
+		t.Fatalf("probe %+v, beta requests %d; want timeout after starting fallback, with independent version", got, betaRequests.Load())
+	}
+}
+
+func TestProbeKeepsPlainHTTPIdentityUnverified(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			t.Error("credentials were sent over plain HTTP")
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "GET /version":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case "POST /apis/authentication.k8s.io/v1/selfsubjectreviews":
+			fmt.Fprint(w, probeTestIdentity)
+		default:
+			t.Errorf("unexpected endpoint: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	config, err := Parse([]byte(testProbeConfig(server.URL)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := NewProber().Probe(context.Background(), config, time.Second); got.Status != Unverified || got.Version != "" {
+		t.Fatalf("probe %+v; want %s without version", got, Unverified)
 	}
 }
 
@@ -110,6 +227,17 @@ func TestProbeTransportFailuresAndNoExec(t *testing.T) {
 	if got := NewProber().Probe(context.Background(), config, time.Second); got.Status != ExternalAuth {
 		t.Fatalf("exec was not gated: %+v", got)
 	}
+}
+
+func trustedProbeConfig(t *testing.T, server *httptest.Server, path string) *api.Config {
+	t.Helper()
+	ca := base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
+	input := strings.Replace(testProbeConfig(server.URL+path), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1)
+	config, err := Parse([]byte(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return config
 }
 
 func testProbeConfig(server string) string {

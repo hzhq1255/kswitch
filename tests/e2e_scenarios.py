@@ -21,6 +21,7 @@ PLUGIN = Path(__file__).resolve().parent.parent / "kswitch.plugin.zsh"
 IMPORT = "Write the previewed changes?"
 SECRET = "e2e-synthetic-credential"
 REVIEW_PATH = "/apis/authentication.k8s.io/v1/selfsubjectreviews"
+REVIEW_BETA_PATH = "/apis/authentication.k8s.io/v1beta1/selfsubjectreviews"
 REVIEW = {"apiVersion": "authentication.k8s.io/v1", "kind": "SelfSubjectReview"}
 
 
@@ -436,16 +437,24 @@ class ProbeAPI(BaseHTTPRequestHandler):
         return label
 
     def do_GET(self):
-        self.record("/version")
-        self.respond(200, {"gitVersion": "v1.35.7"})
+        label = self.record("/version")
+        self.respond(200, {"gitVersion": "v1.27.10" if label == "legacy" else "v1.35.7"})
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-        label = self.record(REVIEW_PATH, json.loads(body) == REVIEW and
+        beta = self.path == REVIEW_BETA_PATH
+        expected = {**REVIEW, "apiVersion": "authentication.k8s.io/v1beta1"} if beta else REVIEW
+        label = self.record(REVIEW_BETA_PATH if beta else REVIEW_PATH, json.loads(body) == expected and
                             self.headers.get("Content-Type") == "application/json")
         if label == "slow":
             time.sleep(1.8)
-        status = {"denied": 401, "forbidden": 403}.get(label, 201)
+        if label == "unsupported" or (label == "legacy" and not beta):
+            self.respond(404, {"kind": "Status"})
+            return
+        if label == "bad-response":
+            self.respond(201, {"kind": "Status"})
+            return
+        status = {"denied": 401, "forbidden": 403, "server-error": 503}.get(label, 201)
         self.respond(status, {"kind": "SelfSubjectReview",
                               "status": {"userInfo": {"username": "fixture-user"}}})
 
@@ -533,6 +542,32 @@ def probe_cases(s, api, cluster):
               expected=("Saved 1 entries.",))
     s.cli("show", allowed, expected=("not probed", "refreshed"), absent=("v1.35.7",))
     verify_requests(begin)
+    for label, status, retry in (
+        ("legacy", "available", True),
+        ("unsupported", "identity review API unavailable", True),
+        ("bad-response", "invalid identity review response", False),
+        ("server-error", "identity review server error", False),
+    ):
+        import_file(s, fixture(s.root / f"{label}.yaml", label, server=server, cluster=cluster,
+                               auth={"token": f"{SECRET}-{label}"}))
+        begin = request_count()
+        success = label == "legacy"
+        expected = (status, "K8s version: v1.27.10" if success else version,
+                    *(() if success else (f"kswitch: probe failed: {status}",)))
+        s.command(("probe", label), code=0 if success else 1, expected=expected)
+        with api.lock:
+            requests = api.requests[begin:].copy()
+        s.check([row[2] for row in requests if row[1] == "POST"] ==
+                ([REVIEW_PATH, REVIEW_BETA_PATH] if retry else [REVIEW_PATH]) and
+                sum(row[2] == "/version" for row in requests) == 1 and
+                all(row[0] == label and row[3] for row in requests),
+                f"{label} 的探测路径、回退顺序和请求版本正确")
+    s.cli("use", "unsupported")
+    s.language("zh-CN")
+    result = s.cli("probe", code=1)
+    s.check(result.stderr.decode().strip() == "kswitch: 探测未通过：身份检查接口不可用",
+            "当前配置探测的标准错误给出中文失败原因")
+    s.cli("ls", "--status", "身份检查接口不可用", expected=("unsupported",), absent=("legacy",))
 
 
 @scenario

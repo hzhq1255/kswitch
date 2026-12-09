@@ -89,7 +89,7 @@ kswitch probe --all
 kswitch rm dev
 ```
 
-探测独立读取 `/version` 和 `authentication.k8s.io/v1` 的 `SelfSubjectReview`。后者是不会持久化资源的身份检查。能读版本不代表认证成功；`available` 表示身份检查成功，不能据此判断业务资源权限。旧版 API 或网关不支持该接口时会显示 `identity unverified`。探测不运行 kubeconfig 外部认证程序；这类配置仍可切换后由 kubectl 验证。`ls` 只显示最近一次结果，不发请求。
+探测独立读取 `/version`，并通过 `SelfSubjectReview` 检查 API Server 识别到的身份，不创建持久资源。身份检查优先用 `authentication.k8s.io/v1`；接口返回 `404`、`405` 或 `410` 时，在同一超时内尝试 `v1beta1`，以兼容 Kubernetes 1.27 等旧集群。两个接口都不可用时报告「身份检查接口不可用」；认证失败、权限不足、无效响应、服务端错误和其他意外 HTTP 状态分别报告。能读版本不代表认证成功；`available` 也不代表有业务资源权限。探测不运行 kubeconfig 外部认证程序。`ls` 只显示最近一次结果，不发请求。
 
 删除前会显示全局默认和本会话 `KUBECONFIG` 中可查到的引用，并要求确认。全局默认必须先切走；其他终端的引用无法枚举。
 

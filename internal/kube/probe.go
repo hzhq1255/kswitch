@@ -19,15 +19,19 @@ import (
 )
 
 const (
-	Available      = "available"
-	Authentication = "authentication failed"
-	Forbidden      = "permission denied"
-	TLSError       = "TLS error"
-	Network        = "network unavailable"
-	Timeout        = "timeout"
-	Invalid        = "invalid config"
-	ExternalAuth   = "external authentication required"
-	Unverified     = "identity unverified"
+	Available              = "available"
+	Authentication         = "authentication failed"
+	Forbidden              = "permission denied"
+	TLSError               = "TLS error"
+	Network                = "network unavailable"
+	Timeout                = "timeout"
+	Invalid                = "invalid config"
+	ExternalAuth           = "external authentication required"
+	Unverified             = "identity unverified"
+	UnsupportedReview      = "identity review API unavailable"
+	InvalidReviewResponse  = "invalid identity review response"
+	ReviewServerError      = "identity review server error"
+	UnexpectedReviewStatus = "unexpected identity review HTTP status"
 )
 
 type Result struct {
@@ -75,7 +79,10 @@ func (prober) Probe(ctx context.Context, config *api.Config, limit time.Duration
 	defer cancel()
 	version := make(chan string, 1)
 	go func() { version <- probeVersion(ctx, client, base.JoinPath("version").String()) }()
-	status := probeIdentity(ctx, client, base.JoinPath("apis/authentication.k8s.io/v1/selfsubjectreviews").String())
+	status := probeIdentity(ctx, client, base, "authentication.k8s.io/v1")
+	if status == UnsupportedReview {
+		status = probeIdentity(ctx, client, base, "authentication.k8s.io/v1beta1")
+	}
 	if status == Available && base.Scheme != "https" {
 		// client-go 不会通过明文 HTTP 发送 kubeconfig 凭据。
 		status = Unverified
@@ -102,9 +109,10 @@ func probeVersion(ctx context.Context, client *http.Client, endpoint string) str
 	return ""
 }
 
-func probeIdentity(ctx context.Context, client *http.Client, endpoint string) string {
-	const review = `{"apiVersion":"authentication.k8s.io/v1","kind":"SelfSubjectReview"}`
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(review))
+func probeIdentity(ctx context.Context, client *http.Client, base *url.URL, apiVersion string) string {
+	endpoint := base.JoinPath("apis", apiVersion, "selfsubjectreviews")
+	review := `{"apiVersion":"` + apiVersion + `","kind":"SelfSubjectReview"}`
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), strings.NewReader(review))
 	if err != nil {
 		return Invalid
 	}
@@ -126,23 +134,39 @@ func probeIdentity(ctx context.Context, client *http.Client, endpoint string) st
 		return Authentication
 	case http.StatusForbidden:
 		return Forbidden
+	case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusGone:
+		// 这三种状态都表示当前端点不可用；仅此时尝试旧版端点。
+		return UnsupportedReview
 	case http.StatusOK, http.StatusCreated:
-		var body struct {
-			Kind   string
-			Status struct {
-				UserInfo struct{ Username string }
-			}
-		}
-		if json.NewDecoder(io.LimitReader(res.Body, 256<<10)).Decode(&body) != nil || body.Kind != "SelfSubjectReview" || body.Status.UserInfo.Username == "" {
-			return Unverified
-		}
-		if body.Status.UserInfo.Username == "system:anonymous" {
-			return Authentication
-		}
-		return Available
+		// 只有这两个成功状态能证明返回了身份检查结果。
 	default:
-		return Unverified
+		switch {
+		case res.StatusCode >= 200 && res.StatusCode < 300:
+			return InvalidReviewResponse
+		case res.StatusCode >= 500 && res.StatusCode < 600:
+			return ReviewServerError
+		default:
+			return UnexpectedReviewStatus
+		}
 	}
+	const maxReviewSize = 256 << 10
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxReviewSize+1))
+	if errors.Is(err, context.DeadlineExceeded) {
+		return Timeout
+	}
+	var body struct {
+		Kind   string
+		Status struct {
+			UserInfo struct{ Username string }
+		}
+	}
+	if err != nil || len(data) > maxReviewSize || json.Unmarshal(data, &body) != nil || body.Kind != "SelfSubjectReview" || body.Status.UserInfo.Username == "" {
+		return InvalidReviewResponse
+	}
+	if body.Status.UserInfo.Username == "system:anonymous" {
+		return Authentication
+	}
+	return Available
 }
 
 func isTLS(err error) bool {
