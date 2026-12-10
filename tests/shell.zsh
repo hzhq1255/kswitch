@@ -138,7 +138,9 @@ if [[ $alpha_status == ready && $beta_status == ready ]]; then
     [[ $(readlink "$HOME/.kube/config") == "$initial" && -z ${KUBECONFIG-} ]]
     kubenav use beta
     kubenav use global
-    beta_id=$(kubenav show beta | grep -oE '[0-9a-f]{32}' | head -n 1)
+    # 用 __complete 的 ID/名称协议取 ID；人读表格只用于展示，不作为解析入口。
+    beta_id=$(kubenav __complete | paste - - | awk -F'\t' '$2 == "beta" {print $1; exit}')
+    [[ -n $beta_id ]] || { print -u2 -- "cannot resolve beta ID from __complete"; exit 1; }
     print -r -- "$beta_id" | kubenav
     [[ $(kubenav current) == *"Context: context-beta"* ]]
     kubenav use global
