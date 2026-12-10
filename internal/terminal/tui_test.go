@@ -175,7 +175,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.expect("Done.", "Renamed")
 	d.press(tcell.KeyEscape)
 	d.typeText("p")
-	d.expect("NAME", "K8S VERSION", "SERVICE", "IDENTITY", "REVIEW API", "v1.34.0", "available", "identity verified", "v1:201")
+	d.expect("NAME", "K8S VERSION", "STATUS", "IDENTITY", "REVIEW API", "v1.34.0", "available", "identity verified", "v1:201")
 	d.press(tcell.KeyEscape)
 	d.typeText("u")
 	d.expect("Global default: Renamed")

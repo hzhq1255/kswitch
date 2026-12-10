@@ -668,7 +668,7 @@ def probe_cases(s, api, cluster):
         return header, {row[0]: row for row in lines[1:]}
 
     header, rows = probe_table(s.command(("probe", "--timeout", "1s", allowed)))
-    s.check(header == ["NAME", "K8S VERSION", "SERVICE", "IDENTITY", "REVIEW API"] and
+    s.check(header == ["NAME", "K8S VERSION", "STATUS", "IDENTITY", "REVIEW API"] and
             rows.get("allowed") == ["allowed", version, "available", "identity verified", "v1:201"],
             "单条探测表格显示服务可用性与身份附注")
     verify_requests(0, "allowed")
@@ -679,7 +679,7 @@ def probe_cases(s, api, cluster):
     begin = request_count()
     output = s.command(("probe", "--all", "--timeout", "700ms"), code=1)
     header, rows = probe_table(output)
-    s.check(header == ["NAME", "K8S VERSION", "SERVICE", "IDENTITY", "REVIEW API"] and
+    s.check(header == ["NAME", "K8S VERSION", "STATUS", "IDENTITY", "REVIEW API"] and
             sum(line.startswith("╞") for line in output.splitlines()) == 1,
             "批量探测使用一个盒框表头")
     for label, service, identity in (
@@ -738,14 +738,14 @@ def probe_cases(s, api, cluster):
     s.language("zh-CN")
     result = s.cli("probe")
     header, rows = probe_table(result.stdout.decode())
-    s.check(header == ["名称", "Kubernetes 版本", "服务状态", "身份检查", "检查接口"] and
-            rows.get("unsupported", [])[2:] == ["服务可用", "身份检查接口不可用",
+    s.check(header == ["名称", "Kubernetes 版本", "状态", "身份检查", "检查接口"] and
+            rows.get("unsupported", [])[2:] == ["可用", "身份检查接口不可用",
                                                 "v1:404 → v1beta1:404 → v1alpha1:404"] and
             result.stderr == b"" and
             all(line.startswith(("┌", "╞", "└", "│"))
                 for line in result.stdout.decode().splitlines() if line.strip()),
             "中文探测以服务可用为准，身份接口缺失不报错，且标准输出只有表格")
-    s.cli("ls", "--status", "服务可用", expected=("unsupported",), absent=("tls",))
+    s.cli("ls", "--status", "可用", expected=("unsupported",), absent=("tls",))
 
 @scenario
 def fake_ssh(s):

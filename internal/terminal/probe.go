@@ -18,6 +18,11 @@ import (
 
 const defaultProbeTimeout = 5 * time.Second
 
+const (
+	probeStatusColumn   = 2
+	probeIdentityColumn = 3
+)
+
 func (a app) newProbeCommand() *cobra.Command {
 	return flagCommand("probe [NAME|ID]", "Check API server availability", func(fs *flag.FlagSet) func([]string) error {
 		all := fs.Bool("all", false, "Probe all managed entries instead of selecting one")
@@ -124,7 +129,7 @@ func (a app) writeProbeTable(rows []probeRow) {
 	if len(rows) == 0 {
 		return
 	}
-	headings := a.lang.text("NAME\tK8S VERSION\tSERVICE\tIDENTITY\tREVIEW API")
+	headings := a.lang.text("NAME\tK8S VERSION\tSTATUS\tIDENTITY\tREVIEW API")
 	lines := make([][]string, 0, len(rows))
 	names := make(map[string]int, len(rows))
 	for _, row := range rows {
@@ -135,16 +140,60 @@ func (a app) writeProbeTable(rows []probeRow) {
 		if names[name] > 1 && row.id != "" {
 			name += " (" + display(row.id) + ")"
 		}
-		service := a.lang.text(row.result.Status)
+		status := a.lang.probeStatusText(row.result.Status)
 		if row.err != nil {
-			service = a.lang.localize(row.err).Error()
+			status = a.lang.localize(row.err).Error()
 		}
 		lines = append(lines, []string{
-			name, probeCell(row.result.Version), probeCell(service),
+			name, probeCell(row.result.Version), probeCell(status),
 			probeCell(a.lang.text(row.result.Identity)), probeCell(probeReviewSummary(row.result.ReviewAttempts)),
 		})
 	}
-	writeBoxTable(a.out, strings.Split(headings, "\t"), lines)
+	var style boxCellStyle
+	if colorEnabled(a.out) {
+		style = func(row, column int, value string) string {
+			return rows[row].cellStyle(column, value)
+		}
+	}
+	writeBoxTable(a.out, strings.Split(headings, "\t"), lines, style)
+}
+
+func (l language) probeStatusText(status string) string {
+	if l == simplifiedChinese {
+		if text, ok := zhCNProbeStatus[status]; ok {
+			return text
+		}
+	}
+	return l.text(status)
+}
+
+func (row probeRow) cellStyle(column int, value string) string {
+	if value == "—" {
+		return sgrDim
+	}
+	switch column {
+	case probeStatusColumn:
+		if row.err == nil {
+			switch row.result.Status {
+			case kube.Available:
+				return sgrGreen
+			case kube.Authentication, kube.TLSError, kube.Network, kube.Timeout, kube.Invalid,
+				kube.InvalidServiceResponse, kube.UnexpectedServiceStatus, kube.ExternalAuth:
+				return sgrRed
+			}
+		}
+	case probeIdentityColumn:
+		switch row.result.Identity {
+		case kube.Verified:
+			return sgrGreen
+		case kube.Authentication:
+			return sgrRed
+		case kube.Forbidden, kube.UnsupportedReview, kube.InvalidReviewResponse, kube.ReviewServerError,
+			kube.UnexpectedReviewStatus, kube.Timeout, kube.Network, kube.TLSError:
+			return sgrYellow
+		}
+	}
+	return ""
 }
 
 func probeCell(value string) string {

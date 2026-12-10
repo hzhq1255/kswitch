@@ -94,7 +94,7 @@ kubenav rm dev
 
 `probe` 用表格分别显示名称、Kubernetes 版本、身份检查结果和尝试过的检查接口。例如 `v1:404 → v1beta1:201` 表示新版端点不存在、旧版端点成功返回；`—` 表示没有对应结果。
 
-探测以 **API Server 是否可用** 为准：读取 `/version`，能返回合法版本即为服务可用，`ls` 持久化的也是这个服务状态。输出只有一张表：名称、Kubernetes 版本、服务状态、身份检查和检查接口尝试链。
+探测以 **API Server 是否可用** 为准：读取 `/version`，能返回合法版本即为服务可用，`ls` 持久化的也是这个服务状态。输出只有一张表：名称、Kubernetes 版本、状态、身份检查和检查接口尝试链。状态列在交互终端中使用 ANSI 颜色区分（可用绿色、失败红/黄）；管道或 `NO_COLOR` 下保持纯文本。
 
 身份检查是附注信息：通过 `SelfSubjectReview` 查询 API Server 识别到的身份，参考 [`kubectl auth whoami`](https://github.com/kubernetes/kubectl/blob/v0.31.0/pkg/cmd/auth/whoami.go)，按 `v1`、`v1beta1`、`v1alpha1` 的顺序尝试；KubeNav 仅在端点返回 `404`、`405` 或 `410` 时，才会在同一超时内尝试下一版。旧集群没有该接口时显示「身份检查接口不可用」，但服务可用仍算成功。身份检查返回 `401` 表示凭据不可用，整体判定失败；权限不足、响应异常等其他身份结果只作提示。探测不运行 kubeconfig 外部认证程序，`ls` 只显示最近一次服务状态，不发请求。
 

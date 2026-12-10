@@ -2,10 +2,100 @@ package terminal
 
 import (
 	"bytes"
+	"io"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
+
+type fakeTTY struct{ bytes.Buffer }
+
+func (*fakeTTY) isTTY() bool { return true }
+
+func allowTerminalColor(t *testing.T) {
+	t.Helper()
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("NO_COLOR", "")
+	if err := os.Unsetenv("NO_COLOR"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestColorEnabled(t *testing.T) {
+	allowTerminalColor(t)
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer read.Close()
+	defer write.Close()
+	tty := &fakeTTY{}
+	for _, tt := range []struct {
+		name   string
+		out    io.Writer
+		key    string
+		value  string
+		enable bool
+	}{
+		{name: "终端", out: tty, enable: true},
+		{name: "重定向", out: write},
+		{name: "缓冲区", out: &bytes.Buffer{}},
+		{name: "TUI 表格", out: tableOutput{Writer: tty, width: 80}},
+		{name: "NO_COLOR", out: tty, key: "NO_COLOR", value: "1"},
+		{name: "NO_COLOR 为空", out: tty, key: "NO_COLOR"},
+		{name: "TERM=dumb", out: tty, key: "TERM", value: "dumb"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.key != "" {
+				t.Setenv(tt.key, tt.value)
+			}
+			if got := colorEnabled(tt.out); got != tt.enable {
+				t.Errorf("colorEnabled = %t, want %t", got, tt.enable)
+			}
+		})
+	}
+}
+
+func TestStyledBoxTableKeepsPlainLayout(t *testing.T) {
+	stripSGR := regexp.MustCompile(`\x1b\[[0-9;]*m`)
+	headings := []string{"名称", "状态"}
+	rows := [][]string{{"生产集群", "需要外部认证"}}
+	for _, tt := range []struct {
+		name  string
+		width int
+	}{{"宽屏", 80}, {"窄屏", 18}} {
+		t.Run(tt.name, func(t *testing.T) {
+			var plain, styled bytes.Buffer
+			writeBoxTable(tableOutput{Writer: &plain, width: tt.width}, headings, rows)
+			writeBoxTable(tableOutput{Writer: &styled, width: tt.width}, headings, rows, func(row, column int, value string) string {
+				if row == 0 && column == 1 && value == rows[row][column] {
+					return "\x1b[31m"
+				}
+				return ""
+			})
+			got := styled.String()
+			if !strings.HasPrefix(got, "\x1b[2m┌") || !strings.Contains(got, "\x1b[2m│\x1b[0m") ||
+				!strings.Contains(got, "\x1b[1m") || !strings.Contains(got, "\x1b[31m") {
+				t.Fatalf("表格缺少边框、表头或单元格样式：%q", got)
+			}
+			if tt.width == 18 && strings.Count(got, "\x1b[31m") != 2 {
+				t.Fatalf("状态折行后每行应保留颜色：%q", got)
+			}
+			normalized := stripSGR.ReplaceAllString(got, "")
+			if normalized != plain.String() {
+				t.Fatalf("样式改变了表格布局：\n%s\n期望：\n%s", normalized, plain.String())
+			}
+			lines := strings.Split(strings.TrimSuffix(normalized, "\n"), "\n")
+			for _, line := range lines[1:] {
+				if cellWidth(line) != cellWidth(lines[0]) {
+					t.Errorf("表格未按终端字格对齐：%q", line)
+				}
+			}
+		})
+	}
+}
 
 func TestNarrowBoxTableKeepsCompleteValues(t *testing.T) {
 	const width = 52

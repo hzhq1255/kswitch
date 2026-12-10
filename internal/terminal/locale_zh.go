@@ -1,5 +1,11 @@
 package terminal
 
+// 探测表的状态列用短标签，目录筛选与错误消息仍沿用原文案。
+var zhCNProbeStatus = map[string]string{
+	"available":                      "可用",
+	"unexpected service HTTP status": "意外 HTTP 状态",
+}
+
 // 键使用英文原文。先翻译模板再填入参数，名称、路径、API 地址等目录数据保留原样。
 var zhCN = map[string]string{
 	"invalid SQLite snapshot":                                          "SQLite 快照无效",
@@ -254,7 +260,7 @@ p 探测     P 探测全部     b 备份           r 恢复
 	"User from: %s\n":    "用户引用来源：%s\n",
 	"Managed: %s (%s)\n": "托管条目：%s (%s)\n",
 
-	"NAME\tK8S VERSION\tSERVICE\tIDENTITY\tREVIEW API": "名称\tKubernetes 版本\t服务状态\t身份检查\t检查接口",
+	"NAME\tK8S VERSION\tSTATUS\tIDENTITY\tREVIEW API": "名称\tKubernetes 版本\t状态\t身份检查\t检查接口",
 
 	"not probed":                       "未探测",
 	"available":                        "服务可用",
