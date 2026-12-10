@@ -103,7 +103,8 @@ kubenav global
 [[ $(kubenav current --get-namespace) == ns-global ]]
 initial=$(readlink "$HOME/.kube/config")
 
-mkfifo "$sandbox/ready-alpha" "$sandbox/go-alpha" "$sandbox/ready-beta" "$sandbox/go-beta"
+# 用文件 + 有界轮询代替阻塞 FIFO：任一子会话提前退出时，另一端在限定时间内
+# 就会失败返回，而不是永久阻塞到 CI 超时（曾导致 macOS job 15 分钟被取消）。
 for name in alpha beta; do
     zsh -fc '
         set -eu
@@ -116,7 +117,12 @@ for name in alpha beta; do
         fi
         target=$KUBECONFIG
         print ready > "$3/ready-$2"
-        read -r _ < "$3/go-$2"
+        # 等待父进程发出继续信号；最多 20 秒，避免 CI 上无限阻塞。
+        for i in {1..200}; do
+            [[ -e "$3/go-$2" ]] && break
+            sleep 0.1
+        done
+        [[ -e "$3/go-$2" ]] || { print -u2 -- "no go signal for $2"; exit 1; }
         [[ $KUBECONFIG == "$target" && -f "$target" ]]
         result=$(kubenav current)
         [[ $result == *"Context: context-$2"* || $result == *"上下文：context-$2"* ]]
@@ -130,8 +136,21 @@ for name in alpha beta; do
     if [[ $name == alpha ]]; then alpha_pid=$!; else beta_pid=$!; fi
 done
 
-read -r alpha_status < "$sandbox/ready-alpha"
-read -r beta_status < "$sandbox/ready-beta"
+# 有界收集 ready：任一子会话提前退出就立刻判定失败，不再永久阻塞。
+read_status() {
+    local file=$1 pid=$2 i
+    for i in {1..100}; do
+        [[ -s $file ]] && { print -r -- "$(<"$file")"; return 0; }
+        kill -0 "$pid" 2>/dev/null || { print -r -- "exited"; return 0; }
+        sleep 0.1
+    done
+    print -r -- "timeout"
+}
+alpha_status=$(read_status "$sandbox/ready-alpha" "$alpha_pid")
+beta_status=$(read_status "$sandbox/ready-beta" "$beta_pid")
+if [[ $alpha_status != ready || $beta_status != ready ]]; then
+    print -u2 -- "a session-local switch failed (alpha=$alpha_status beta=$beta_status)"
+fi
 if [[ $alpha_status == ready && $beta_status == ready ]]; then
     grep -q '^已切换当前会话：' "$sandbox/switch-alpha"
     grep -q '^Switched (env): ' "$sandbox/switch-beta"
@@ -144,12 +163,11 @@ if [[ $alpha_status == ready && $beta_status == ready ]]; then
     print -r -- "$beta_id" | kubenav
     [[ $(kubenav current) == *"Context: context-beta"* ]]
     kubenav use global
-else
-    print -u2 -- "a session-local switch failed"
 fi
 [[ $alpha_status != ready ]] || print go > "$sandbox/go-alpha"
 [[ $beta_status != ready ]] || print go > "$sandbox/go-beta"
 wait "$alpha_pid"
+[[ $alpha_status == ready ]] || exit 1
 wait "$beta_pid"
 unset alpha_pid beta_pid
 [[ -z ${KUBECONFIG-} && $(readlink "$HOME/.kube/config") == "$initial" ]]
