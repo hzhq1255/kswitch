@@ -28,7 +28,7 @@ func (p lateCancelProbe) ProbeEntry(context.Context, string, time.Duration) (kub
 func TestProbeTableLocalizesAndAlignsColumns(t *testing.T) {
 	rows := []probeRow{
 		{name: "测试", id: "unneeded-id", result: kube.Result{
-			Status: kube.UnsupportedReview, Version: "v1.27.10",
+			Status: kube.Available, Version: "v1.27.10", Identity: kube.UnsupportedReview,
 			ReviewAttempts: []kube.ReviewAttempt{
 				{Version: "v1", HTTPStatus: 404},
 				{Version: "v1beta1", HTTPStatus: 404},
@@ -36,7 +36,12 @@ func TestProbeTableLocalizesAndAlignsColumns(t *testing.T) {
 			},
 		}},
 		{name: "prod", result: kube.Result{
-			Status: kube.Timeout, ReviewAttempts: []kube.ReviewAttempt{{Version: "v1"}},
+			Status: kube.Available, Version: "v1.34.0", Identity: kube.Verified,
+			ReviewAttempts: []kube.ReviewAttempt{{Version: "v1", HTTPStatus: 201}},
+		}},
+		{name: "proxy", result: kube.Result{
+			Status: kube.InvalidServiceResponse, Identity: kube.Timeout,
+			ReviewAttempts: []kube.ReviewAttempt{{Version: "v1"}},
 		}},
 		{name: "gone", err: errors.New("selected entry no longer exists")},
 	}
@@ -45,21 +50,23 @@ func TestProbeTableLocalizesAndAlignsColumns(t *testing.T) {
 		lang  language
 		want  string
 	}{
-		{"en", english, `┌──────┬─────────────┬─────────────────────────────────┬─────────────────────────────────────┐
-│ NAME │ K8S VERSION │            IDENTITY             │             REVIEW API              │
-╞══════╪═════════════╪═════════════════════════════════╪═════════════════════════════════════╡
-│ 测试 │  v1.27.10   │ identity review API unavailable │ v1:404 → v1beta1:404 → v1alpha1:404 │
-│ prod │      —      │             timeout             │                v1:—                 │
-│ gone │      —      │ selected entry no longer exists │                  —                  │
-└──────┴─────────────┴─────────────────────────────────┴─────────────────────────────────────┘
+		{"en", english, `┌───────┬─────────────┬─────────────────────────────────┬─────────────────────────────────┬─────────────────────────────────────┐
+│ NAME  │ K8S VERSION │             SERVICE             │            IDENTITY             │             REVIEW API              │
+╞═══════╪═════════════╪═════════════════════════════════╪═════════════════════════════════╪═════════════════════════════════════╡
+│ 测试  │  v1.27.10   │            available            │ identity review API unavailable │ v1:404 → v1beta1:404 → v1alpha1:404 │
+│ prod  │   v1.34.0   │            available            │        identity verified        │               v1:201                │
+│ proxy │      —      │    invalid service response     │             timeout             │                v1:—                 │
+│ gone  │      —      │ selected entry no longer exists │                —                │                  —                  │
+└───────┴─────────────┴─────────────────────────────────┴─────────────────────────────────┴─────────────────────────────────────┘
 `},
-		{"zh-CN", simplifiedChinese, `┌──────┬─────────────────┬────────────────────┬─────────────────────────────────────┐
-│ 名称 │ Kubernetes 版本 │      身份检查      │              检查接口               │
-╞══════╪═════════════════╪════════════════════╪═════════════════════════════════════╡
-│ 测试 │    v1.27.10     │ 身份检查接口不可用 │ v1:404 → v1beta1:404 → v1alpha1:404 │
-│ prod │        —        │        超时        │                v1:—                 │
-│ gone │        —        │ 所选条目已不存在。 │                  —                  │
-└──────┴─────────────────┴────────────────────┴─────────────────────────────────────┘
+		{"zh-CN", simplifiedChinese, `┌───────┬─────────────────┬────────────────────┬────────────────────┬─────────────────────────────────────┐
+│ 名称  │ Kubernetes 版本 │      服务状态      │      身份检查      │              检查接口               │
+╞═══════╪═════════════════╪════════════════════╪════════════════════╪═════════════════════════════════════╡
+│ 测试  │    v1.27.10     │      服务可用      │ 身份检查接口不可用 │ v1:404 → v1beta1:404 → v1alpha1:404 │
+│ prod  │     v1.34.0     │      服务可用      │     身份已认证     │               v1:201                │
+│ proxy │        —        │    服务响应无效    │        超时        │                v1:—                 │
+│ gone  │        —        │ 所选条目已不存在。 │         —          │                  —                  │
+└───────┴─────────────────┴────────────────────┴────────────────────┴─────────────────────────────────────┘
 `},
 	} {
 		t.Run(test.label, func(t *testing.T) {
@@ -88,6 +95,48 @@ func TestProbeTableOnlyShowsIDsForDuplicateNames(t *testing.T) {
 	}
 }
 
+func TestProbeResultExitDecision(t *testing.T) {
+	for _, test := range []struct {
+		label, service, identity, failure string
+	}{
+		{"身份已认证", kube.Available, kube.Verified, ""},
+		{"身份未检查", kube.Available, "", ""},
+		{"身份接口不可用", kube.Available, kube.UnsupportedReview, ""},
+		{"身份检查权限不足", kube.Available, kube.Forbidden, ""},
+		{"身份检查超时", kube.Available, kube.Timeout, ""},
+		{"身份检查服务错误", kube.Available, kube.ReviewServerError, ""},
+		{"身份认证失败", kube.Available, kube.Authentication, "探测失败：认证失败"},
+		{"服务认证失败", kube.Authentication, kube.Verified, "探测失败：认证失败"},
+		{"服务权限不足", kube.Forbidden, kube.Verified, "探测失败：权限不足"},
+		{"服务超时优先", kube.Timeout, kube.Authentication, "探测失败：超时"},
+		{"服务响应无效", kube.InvalidServiceResponse, kube.Verified, "探测失败：服务响应无效"},
+		{"意外服务状态", kube.UnexpectedServiceStatus, kube.Verified, "探测失败：服务返回意外 HTTP 状态"},
+		{"需要外部认证", kube.ExternalAuth, "", "探测失败：需要外部认证"},
+	} {
+		t.Run(test.label, func(t *testing.T) {
+			a := app{lang: simplifiedChinese}
+			err := a.probeResultError(kube.Result{Status: test.service, Identity: test.identity})
+			if err == nil && test.failure != "" || err != nil && err.Error() != test.failure {
+				t.Fatalf("退出原因不匹配: got %v, want %q", err, test.failure)
+			}
+		})
+	}
+}
+
+func TestProbeStatusTranslationsCanFilterHistory(t *testing.T) {
+	for display, want := range map[string]string{
+		"可用":             kube.Available,
+		"服务可用":           kube.Available,
+		"服务响应无效":         kube.InvalidServiceResponse,
+		"服务返回意外 HTTP 状态": kube.UnexpectedServiceStatus,
+		"身份检查接口不可用":      kube.UnsupportedReview,
+	} {
+		if got := simplifiedChinese.canonicalProbeStatus(display); got != want {
+			t.Errorf("状态筛选 %q = %q, want %q", display, got, want)
+		}
+	}
+}
+
 func TestLateProbeCancellationKeepsPublicationResult(t *testing.T) {
 	for _, test := range []struct {
 		label, want string
@@ -96,7 +145,7 @@ func TestLateProbeCancellationKeepsPublicationResult(t *testing.T) {
 	}{
 		{"成功不报取消", kube.Available, []catalog.Entry{{Name: "first"}}, nil},
 		{"保留写库错误", "write failed", []catalog.Entry{{Name: "first"}}, errors.New("write failed")},
-		{"保留批次已完成项", "Probe canceled; completed results were kept.", []catalog.Entry{{Name: "first"}, {Name: "second"}}, nil},
+		{"保留批次已完成项", kube.Available, []catalog.Entry{{Name: "first"}, {Name: "second"}}, nil},
 	} {
 		t.Run(test.label, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
@@ -109,8 +158,8 @@ func TestLateProbeCancellationKeepsPublicationResult(t *testing.T) {
 				!strings.Contains(got, "first") || !strings.Contains(got, test.want) || strings.Contains(got, "second") {
 				t.Fatalf("迟到取消覆盖了用例结果: output=%q, err=%v", got, err)
 			}
-			if len(test.targets) > 1 && !strings.HasSuffix(got, test.want+"\n") {
-				t.Fatalf("取消提示应位于已完成的行之后: output=%q", got)
+			if !strings.HasPrefix(got, "┌") || !strings.HasSuffix(got, "┘\n") {
+				t.Fatalf("探测输出只能包含表格: output=%q", got)
 			}
 		})
 	}

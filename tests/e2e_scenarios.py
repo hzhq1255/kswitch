@@ -660,30 +660,42 @@ def probe_cases(s, api, cluster):
                 f"核对回环版本、身份检查的请求路径和协议（{len(expected)} 条）")
 
     version = "v1.35.7"
-    s.command(("probe", "--timeout", "1s", allowed),
-              expected=("NAME", "K8S VERSION", "IDENTITY", "REVIEW API", "available", version, "v1:201"))
+
+    def probe_table(output):
+        lines = [[cell.strip() for cell in line.split("│")[1:-1]]
+                 for line in output.splitlines() if "│" in line]
+        header = lines[0] if lines else []
+        return header, {row[0]: row for row in lines[1:]}
+
+    header, rows = probe_table(s.command(("probe", "--timeout", "1s", allowed)))
+    s.check(header == ["NAME", "K8S VERSION", "SERVICE", "IDENTITY", "REVIEW API"] and
+            rows.get("allowed") == ["allowed", version, "available", "identity verified", "v1:201"],
+            "单条探测表格显示服务可用性与身份附注")
     verify_requests(0, "allowed")
     s.cli("use", allowed)
     begin = request_count()
     s.command(("probe", "--timeout", "1s"), expected=("available", version))
     verify_requests(begin, "allowed")
     begin = request_count()
-    output = s.command(("probe", "--all", "--timeout", "700ms"), code=1,
-                       expected=("available", "authentication failed", "permission denied",
-                                 "TLS error", "timeout", version))
-    lines = [line for line in output.splitlines() if "│" in line]
-    s.check(len(lines) >= 2 and [cell.strip() for cell in lines[0].split("│")[1:-1]] ==
-            ["NAME", "K8S VERSION", "IDENTITY", "REVIEW API"] and
+    output = s.command(("probe", "--all", "--timeout", "700ms"), code=1)
+    header, rows = probe_table(output)
+    s.check(header == ["NAME", "K8S VERSION", "SERVICE", "IDENTITY", "REVIEW API"] and
             sum(line.startswith("╞") for line in output.splitlines()) == 1,
             "批量探测使用一个盒框表头")
-    for label, status in (("allowed", "available"), ("denied", "authentication failed"),
-                          ("forbidden", "permission denied"), ("slow", "timeout"), ("tls", "TLS error")):
-        s.check(any(line.split("│")[1].strip() == label and status in line for line in lines[1:]),
-                f"批量输出中 {label} 分类为 {status}")
+    for label, service, identity in (
+        ("allowed", "available", "identity verified"),
+        ("denied", "available", "authentication failed"),
+        ("forbidden", "available", "permission denied"),
+        ("slow", "available", "timeout"),
+        ("tls", "TLS error", "TLS error"),
+    ):
+        row = rows.get(label, [])
+        s.check(len(row) == 5 and row[2] == service and row[3] == identity,
+                f"批量输出中 {label} 服务状态与身份分类正确")
     verify_requests(begin, "allowed", "denied", "forbidden", "slow")
     begin = request_count()
-    s.command(("ls", "--status", "authentication failed"), expected=("denied", "v1.35.7"),
-              absent=("allowed", "forbidden"))
+    s.command(("ls", "--status", "available"), expected=("denied", "forbidden", "slow", "v1.35.7"),
+              absent=("tls",))
     s.command(("show", allowed), expected=("available", "v1.35.7"))
     verify_requests(begin)
     library_before = s.config_files()
@@ -699,22 +711,23 @@ def probe_cases(s, api, cluster):
               expected=("Saved 1 entries.",))
     s.cli("show", allowed, expected=("not probed", "refreshed"), absent=("v1.35.7",))
     verify_requests(begin)
-    for label, status, reviews, detail in (
-        ("legacy", "available", [REVIEW_PATH, REVIEW_BETA_PATH], "v1:404 → v1beta1:201"),
-        ("alpha-only", "available", [REVIEW_PATH, REVIEW_BETA_PATH, REVIEW_ALPHA_PATH],
-         "v1:404 → v1beta1:404 → v1alpha1:201"),
-        ("unsupported", "identity review API unavailable", [REVIEW_PATH, REVIEW_BETA_PATH, REVIEW_ALPHA_PATH],
-         "v1:404 → v1beta1:404 → v1alpha1:404"),
-        ("bad-response", "invalid identity review response", [REVIEW_PATH], "v1:201"),
-        ("server-error", "identity review server error", [REVIEW_PATH], "v1:503"),
+    for label, identity, reviews, detail, known in (
+        ("legacy", "identity verified", [REVIEW_PATH, REVIEW_BETA_PATH], "v1:404 → v1beta1:201",
+         "v1.27.10"),
+        ("alpha-only", "identity verified", [REVIEW_PATH, REVIEW_BETA_PATH, REVIEW_ALPHA_PATH],
+         "v1:404 → v1beta1:404 → v1alpha1:201", version),
+        ("unsupported", "identity review API unavailable",
+         [REVIEW_PATH, REVIEW_BETA_PATH, REVIEW_ALPHA_PATH],
+         "v1:404 → v1beta1:404 → v1alpha1:404", "v1.27.10"),
+        ("bad-response", "invalid identity review response", [REVIEW_PATH], "v1:201", version),
+        ("server-error", "identity review server error", [REVIEW_PATH], "v1:503", version),
     ):
         import_file(s, fixture(s.root / f"{label}.yaml", label, server=server, cluster=cluster,
                                auth={"token": f"{SECRET}-{label}"}))
         begin = request_count()
-        success = status == "available"
-        expected = (status, "v1.27.10" if label in ("legacy", "unsupported") else version, detail,
-                    *(() if success else (f"kubenav: probe failed: {status}",)))
-        s.command(("probe", label), code=0 if success else 1, expected=expected)
+        header, rows = probe_table(s.command(("probe", label), expected=(known,)))
+        s.check(rows.get(label) == [label, known, "available", identity, detail],
+                f"{label} 服务可用且身份检查作为附注")
         with api.lock:
             requests = api.requests[begin:].copy()
         s.check([row[2] for row in requests if row[1] == "POST"] == reviews and
@@ -723,12 +736,16 @@ def probe_cases(s, api, cluster):
                 f"{label} 的探测路径、回退顺序和请求版本正确")
     s.cli("use", "unsupported")
     s.language("zh-CN")
-    result = s.cli("probe", code=1, expected=("名称", "Kubernetes 版本", "身份检查", "检查接口",
-                                             "v1.27.10", "v1:404 → v1beta1:404 → v1alpha1:404"))
-    s.check(result.stderr.decode().strip() == "kubenav: 探测未通过：身份检查接口不可用",
-            "当前配置探测的标准错误给出中文失败原因")
-    s.cli("ls", "--status", "身份检查接口不可用", expected=("unsupported",), absent=("legacy",))
-
+    result = s.cli("probe")
+    header, rows = probe_table(result.stdout.decode())
+    s.check(header == ["名称", "Kubernetes 版本", "服务状态", "身份检查", "检查接口"] and
+            rows.get("unsupported", [])[2:] == ["服务可用", "身份检查接口不可用",
+                                                "v1:404 → v1beta1:404 → v1alpha1:404"] and
+            result.stderr == b"" and
+            all(line.startswith(("┌", "╞", "└", "│"))
+                for line in result.stdout.decode().splitlines() if line.strip()),
+            "中文探测以服务可用为准，身份接口缺失不报错，且标准输出只有表格")
+    s.cli("ls", "--status", "服务可用", expected=("unsupported",), absent=("tls",))
 
 @scenario
 def fake_ssh(s):

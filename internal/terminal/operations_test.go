@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
@@ -30,8 +31,12 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 			fmt.Fprint(w, `{"gitVersion":"v1.35.0"}`)
 			return
 		}
-		if r.Header.Get("Authorization") == "Bearer test-rejected" {
-			w.WriteHeader(401)
+		switch r.Header.Get("Authorization") {
+		case "Bearer test-rejected":
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		case "Bearer test-allowed":
+			w.WriteHeader(http.StatusNotFound)
 			return
 		}
 		w.WriteHeader(201)
@@ -42,25 +47,47 @@ func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
 	withTLS := func(token string) string {
 		return strings.Replace(config(server.URL, token), "}\nusers:", ", certificate-authority-data: "+ca+"}\nusers:", 1)
 	}
-	for _, name := range []string{"allowed", "rejected"} {
+	for _, name := range []string{"rejected", "allowed"} {
 		path := filepath.Join(env.home, name)
 		put(t, path, withTLS("test-"+name))
 		invoke(t, "y\n", "import", "--no-edit", path)
+		if name == "rejected" {
+			out, err := attempt("", "probe", "--all")
+			if err == nil || err.Error() != "probe failed: authentication failed" || !strings.Contains(out, kube.Available) {
+				t.Fatalf("single-target probe --all: %v\n%s", err, out)
+			}
+		}
 	}
-	if out, err := attempt("", "probe", "--all"); err == nil || !strings.Contains(out, kube.Available) || !strings.Contains(out, kube.Authentication) {
-		t.Fatalf("probe --all: %v\n%s", err, out)
+	requests.Store(0)
+	var stdout, stderr bytes.Buffer
+	code := Execute([]string{"probe", "--all"}, strings.NewReader(""), &stdout, &stderr)
+	if table := stdout.String(); code != 1 || stderr.String() != "kubenav: one or more checks did not succeed\n" ||
+		!strings.HasPrefix(table, "┌") || !strings.HasSuffix(table, "┘\n") ||
+		!strings.Contains(table, kube.Available) || !strings.Contains(table, kube.Authentication) ||
+		!strings.Contains(table, kube.UnsupportedReview) || !strings.Contains(table, "v1:404 → v1beta1:404 → v1alpha1:404") {
+		t.Fatalf("probe --all: code=%d stderr=%q\n%s", code, &stderr, table)
 	}
 	count := requests.Load()
-	if count != 4 {
-		t.Fatalf("probe did not run both checks per target: %d", count)
+	if count != 6 {
+		t.Fatalf("probe did not run both checks and fall back for the unsupported review API: %d", count)
 	}
-	out := invoke(t, "", "ls", "--status", kube.Authentication)
-	if !strings.Contains(out, "rejected") || !strings.Contains(out, "v1.35.0") || strings.Contains(out, "allowed") || requests.Load() != count {
+	out := invoke(t, "", "ls", "--status", kube.Available)
+	if !strings.Contains(out, "rejected") || !strings.Contains(out, "allowed") || !strings.Contains(out, "v1.35.0") ||
+		strings.Contains(invoke(t, "", "ls", "--status", kube.Authentication), "rejected") || requests.Load() != count {
 		t.Fatalf("list failed to show stored results without live requests: %s", out)
+	}
+	invoke(t, "", "use", "rejected")
+	for _, args := range [][]string{{"probe"}, {"probe", "rejected"}} {
+		out, err := attempt("", args...)
+		if err == nil || err.Error() != "probe failed: authentication failed" || !strings.Contains(out, kube.Available) {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
 	}
 	invoke(t, "", "use", "allowed")
 	invoke(t, "", "probe")
-	invoke(t, "", "probe", "allowed")
+	if out := invoke(t, "", "probe", "allowed"); !strings.Contains(out, kube.Available) || !strings.Contains(out, kube.UnsupportedReview) {
+		t.Fatalf("unsupported review API obscured the available service:\n%s", out)
+	}
 	outside := filepath.Join(env.home, "outside")
 	put(t, outside, withTLS("test-outside"))
 	previous := entries(t, env.store)

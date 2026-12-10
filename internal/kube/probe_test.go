@@ -21,22 +21,22 @@ import (
 
 const probeTestIdentity = `{"kind":"SelfSubjectReview","status":{"userInfo":{"username":"test-user"}}}`
 
-func TestProbeClassifiesWithoutConflatingVersionAndIdentity(t *testing.T) {
+func TestProbeClassifiesIdentityWithoutAffectingAvailability(t *testing.T) {
 	const identity = probeTestIdentity
 	for _, tc := range []struct {
 		name, want        string
 		code, beta, alpha int
 		response          string
 	}{
-		{name: "created", want: Available, code: 201, response: identity},
-		{name: "ok", want: Available, code: 200, response: identity},
+		{name: "created", want: Verified, code: 201, response: identity},
+		{name: "ok", want: Verified, code: 200, response: identity},
 		{name: "anonymous", want: Authentication, code: 201, response: strings.Replace(identity, "test-user", "system:anonymous", 1)},
 		{name: "authentication", want: Authentication, code: 401},
 		{name: "permission", want: Forbidden, code: 403},
-		{name: "fallback after not found", want: Available, code: 404, beta: 201, response: identity},
-		{name: "fallback after method not allowed", want: Available, code: 405, beta: 200, response: identity},
-		{name: "fallback after gone", want: Available, code: 410, beta: 201, response: identity},
-		{name: "fallback to alpha", want: Available, code: 404, beta: 405, alpha: 201, response: identity},
+		{name: "fallback after not found", want: Verified, code: 404, beta: 201, response: identity},
+		{name: "fallback after method not allowed", want: Verified, code: 405, beta: 200, response: identity},
+		{name: "fallback after gone", want: Verified, code: 410, beta: 201, response: identity},
+		{name: "fallback to alpha", want: Verified, code: 404, beta: 405, alpha: 201, response: identity},
 		{name: "all three endpoints unavailable", want: UnsupportedReview, code: 404, beta: 410, alpha: 405},
 		{name: "beta authentication failure", want: Authentication, code: 404, beta: 401},
 		{name: "beta permission denied", want: Forbidden, code: 404, beta: 403},
@@ -113,8 +113,8 @@ func TestProbeClassifiesWithoutConflatingVersionAndIdentity(t *testing.T) {
 			defer server.Close()
 			config := trustedProbeConfig(t, server, "/prefix")
 			got := NewProber().Probe(context.Background(), config, time.Second)
-			if got.Status != tc.want || got.Version != "v1.33.7-test" {
-				t.Fatalf("probe %+v; want %s with independent version", got, tc.want)
+			if got.Status != Available || got.Identity != tc.want || got.Version != "v1.33.7-test" {
+				t.Fatalf("probe %+v; want available with identity %s and independent version", got, tc.want)
 			}
 			wantAttempts := []ReviewAttempt{{Version: "v1", HTTPStatus: tc.code}}
 			var wantBetaRequests, wantAlphaRequests int32
@@ -132,6 +132,52 @@ func TestProbeClassifiesWithoutConflatingVersionAndIdentity(t *testing.T) {
 			if v1Requests.Load() != 1 || betaRequests.Load() != wantBetaRequests || alphaRequests.Load() != wantAlphaRequests {
 				t.Fatalf("review requests: v1=%d, v1beta1=%d, v1alpha1=%d; want 1, %d, %d",
 					v1Requests.Load(), betaRequests.Load(), alphaRequests.Load(), wantBetaRequests, wantAlphaRequests)
+			}
+		})
+	}
+}
+
+func TestProbeAvailabilityComesFromVersionEndpoint(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, want string
+		code             int
+	}{
+		{"authentication", "", Authentication, http.StatusUnauthorized},
+		{"permission", "", Forbidden, http.StatusForbidden},
+		{"server error", "", UnexpectedServiceStatus, http.StatusInternalServerError},
+		{"redirect", "", UnexpectedServiceStatus, http.StatusFound},
+		{"non-200 success", `{"gitVersion":"v1.33.7"}`, UnexpectedServiceStatus, http.StatusCreated},
+		{"invalid version", `{"gitVersion":"1.33"}`, InvalidServiceResponse, http.StatusOK},
+		{"malformed body", `{"gitVersion":`, InvalidServiceResponse, http.StatusOK},
+		{"empty body", "", InvalidServiceResponse, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var reviewRequests atomic.Int32
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method + " " + r.URL.Path {
+				case "GET /version":
+					if tc.code == http.StatusFound {
+						w.Header().Set("Location", "/redirect-must-not-be-followed")
+					}
+					w.WriteHeader(tc.code)
+					fmt.Fprint(w, tc.body)
+				case "POST /apis/authentication.k8s.io/v1/selfsubjectreviews":
+					reviewRequests.Add(1)
+					w.WriteHeader(http.StatusCreated)
+					fmt.Fprint(w, probeTestIdentity)
+				default:
+					t.Errorf("unexpected endpoint: %s %s", r.Method, r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer server.Close()
+			config := trustedProbeConfig(t, server, "")
+			got := NewProber().Probe(context.Background(), config, time.Second)
+			wantAttempts := []ReviewAttempt{{Version: "v1", HTTPStatus: http.StatusCreated}}
+			if got.Status != tc.want || got.Version != "" || got.Identity != Verified ||
+				reviewRequests.Load() != 1 || !slices.Equal(got.ReviewAttempts, wantAttempts) {
+				t.Fatalf("probe %+v, review requests %d; want status %s with identity %s and attempts %+v",
+					got, reviewRequests.Load(), tc.want, Verified, wantAttempts)
 			}
 		})
 	}
@@ -173,19 +219,19 @@ func TestProbeFallbackSharesDeadline(t *testing.T) {
 		{Version: "v1beta1", HTTPStatus: http.StatusNotFound},
 		{Version: "v1alpha1", HTTPStatus: 0},
 	}
-	if got.Status != Timeout || got.Version != "v1.33.7" || alphaRequests.Load() != 1 || !slices.Equal(got.ReviewAttempts, wantAttempts) {
-		t.Fatalf("probe %+v, alpha requests %d; want timeout after attempts %+v, with independent version", got, alphaRequests.Load(), wantAttempts)
+	if got.Status != Available || got.Identity != Timeout || got.Version != "v1.33.7" || alphaRequests.Load() != 1 || !slices.Equal(got.ReviewAttempts, wantAttempts) {
+		t.Fatalf("probe %+v, alpha requests %d; want available with identity timeout after attempts %+v", got, alphaRequests.Load(), wantAttempts)
 	}
 }
 
-func TestProbeKeepsPlainHTTPIdentityUnverified(t *testing.T) {
+func TestProbeReportsAvailabilityOverPlainHTTP(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" {
 			t.Error("credentials were sent over plain HTTP")
 		}
 		switch r.Method + " " + r.URL.Path {
 		case "GET /version":
-			w.WriteHeader(http.StatusServiceUnavailable)
+			fmt.Fprint(w, `{"gitVersion":"v1.33.7"}`)
 		case "POST /apis/authentication.k8s.io/v1/selfsubjectreviews":
 			fmt.Fprint(w, probeTestIdentity)
 		default:
@@ -198,8 +244,8 @@ func TestProbeKeepsPlainHTTPIdentityUnverified(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := NewProber().Probe(context.Background(), config, time.Second); got.Status != Unverified || got.Version != "" {
-		t.Fatalf("probe %+v; want %s without version", got, Unverified)
+	if got := NewProber().Probe(context.Background(), config, time.Second); got.Status != Available || got.Identity != Verified || got.Version != "v1.33.7" {
+		t.Fatalf("probe %+v; want available with verified identity", got)
 	}
 }
 
@@ -239,8 +285,9 @@ func TestProbeTransportFailuresAndNoExec(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := NewProber().Probe(context.Background(), config, tc.limit); got.Status != tc.want || got.Version != "" {
-				t.Fatalf("probe %+v; want %s without version", got, tc.want)
+			got := NewProber().Probe(context.Background(), config, tc.limit)
+			if got.Status != tc.want || got.Identity != tc.want || got.Version != "" {
+				t.Fatalf("probe %+v; want status and identity %s without version", got, tc.want)
 			}
 		})
 	}
@@ -253,7 +300,7 @@ func TestProbeTransportFailuresAndNoExec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := NewProber().Probe(context.Background(), config, time.Second); got.Status != ExternalAuth || len(got.ReviewAttempts) != 0 {
+	if got := NewProber().Probe(context.Background(), config, time.Second); got.Status != ExternalAuth || got.Identity != "" || got.Version != "" || len(got.ReviewAttempts) != 0 {
 		t.Fatalf("exec was not gated: %+v", got)
 	}
 }

@@ -120,11 +120,15 @@ func (l language) dependencies(values []string) string {
 }
 
 var probeStatusNames = []string{"not probed", kube.Available, kube.Authentication, kube.Forbidden, kube.TLSError,
-	kube.Network, kube.Timeout, kube.Invalid, kube.ExternalAuth, kube.Unverified,
-	kube.UnsupportedReview, kube.InvalidReviewResponse, kube.ReviewServerError, kube.UnexpectedReviewStatus}
+	kube.Network, kube.Timeout, kube.Invalid, kube.ExternalAuth, kube.InvalidServiceResponse, kube.UnexpectedServiceStatus,
+	kube.Unverified, kube.UnsupportedReview, kube.InvalidReviewResponse, kube.ReviewServerError, kube.UnexpectedReviewStatus}
 
 func (l language) canonicalProbeStatus(value string) string {
 	if l == simplifiedChinese {
+		// 继续接受旧版 ls --status 的中文值。
+		if value == "可用" {
+			return kube.Available
+		}
 		for _, status := range probeStatusNames {
 			if value == l.text(status) {
 				return status

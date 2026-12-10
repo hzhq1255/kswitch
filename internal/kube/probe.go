@@ -19,19 +19,22 @@ import (
 )
 
 const (
-	Available              = "available"
-	Authentication         = "authentication failed"
-	Forbidden              = "permission denied"
-	TLSError               = "TLS error"
-	Network                = "network unavailable"
-	Timeout                = "timeout"
-	Invalid                = "invalid config"
-	ExternalAuth           = "external authentication required"
-	Unverified             = "identity unverified"
-	UnsupportedReview      = "identity review API unavailable"
-	InvalidReviewResponse  = "invalid identity review response"
-	ReviewServerError      = "identity review server error"
-	UnexpectedReviewStatus = "unexpected identity review HTTP status"
+	Available               = "available"
+	Authentication          = "authentication failed"
+	Forbidden               = "permission denied"
+	TLSError                = "TLS error"
+	Network                 = "network unavailable"
+	Timeout                 = "timeout"
+	Invalid                 = "invalid config"
+	ExternalAuth            = "external authentication required"
+	Unverified              = "identity unverified"
+	UnsupportedReview       = "identity review API unavailable"
+	InvalidReviewResponse   = "invalid identity review response"
+	ReviewServerError       = "identity review server error"
+	UnexpectedReviewStatus  = "unexpected identity review HTTP status"
+	Verified                = "identity verified"
+	InvalidServiceResponse  = "invalid service response"
+	UnexpectedServiceStatus = "unexpected service HTTP status"
 )
 
 type ReviewAttempt struct {
@@ -40,8 +43,14 @@ type ReviewAttempt struct {
 }
 
 type Result struct {
-	Status, Version string
-	ReviewAttempts  []ReviewAttempt
+	// Status 是服务可用性分类（会持久化），只由版本端点决定。
+	Status string
+	// Version 仅在版本端点返回合法 gitVersion 时填写。
+	Version string
+	// Identity 是身份检查的分类（不参与持久化）；没有发起身份请求时为空。
+	Identity string
+	// ReviewAttempts 记录身份检查的版本回退过程。
+	ReviewAttempts []ReviewAttempt
 }
 
 type Prober interface {
@@ -52,14 +61,16 @@ type prober struct{}
 
 func NewProber() Prober { return prober{} }
 
-// Probe 分别读取版本和检查当前身份。SelfSubjectReview 不持久化资源；
-// 返回匿名身份不代表凭据有效。超时只限制网络请求，探测不会执行外部认证插件。
+// Probe 以版本端点判定服务可用性，并并行检查当前身份。SelfSubjectReview
+// 不持久化资源；身份结果只作为附属信息，不影响 Status。超时只限制网络请求，
+// 探测不会执行外部认证插件。
 func (prober) Probe(ctx context.Context, config *api.Config, limit time.Duration) Result {
 	details, err := Describe(config, config.CurrentContext)
 	if err != nil {
 		return Result{Status: Invalid}
 	}
 	if auth := config.AuthInfos[details.User]; auth != nil && (auth.Exec != nil || auth.AuthProvider != nil) {
+		// 本地凭据前置条件不满足，未发起任何服务请求。
 		return Result{Status: ExternalAuth}
 	}
 	cfg, err := clientcmd.NewNonInteractiveClientConfig(*config, details.Context, &clientcmd.ConfigOverrides{}, nil).ClientConfig()
@@ -83,45 +94,62 @@ func (prober) Probe(ctx context.Context, config *api.Config, limit time.Duration
 	base.RawQuery, base.Fragment, base.RawFragment, base.ForceQuery = "", "", "", false
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	version := make(chan string, 1)
+	version := make(chan versionResult, 1)
 	go func() { version <- probeVersion(ctx, client, base.JoinPath("version").String()) }()
 	var result Result
 	for _, reviewVersion := range []string{"v1", "v1beta1", "v1alpha1"} {
-		status, httpStatus := probeIdentity(ctx, client, base, reviewVersion)
-		result.Status = status
+		identity, httpStatus := probeIdentity(ctx, client, base, reviewVersion)
+		result.Identity = identity
 		result.ReviewAttempts = append(result.ReviewAttempts, ReviewAttempt{Version: reviewVersion, HTTPStatus: httpStatus})
-		if status != UnsupportedReview {
+		if identity != UnsupportedReview {
 			break
 		}
 	}
-	if result.Status == Available && base.Scheme != "https" {
-		// client-go 不会通过明文 HTTP 发送 kubeconfig 凭据。
-		result.Status = Unverified
-	}
-	result.Version = <-version
+	v := <-version
+	result.Status, result.Version = v.status, v.version
 	return result
 }
 
 var gitVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.+-]{0,100}$`)
 
-func probeVersion(ctx context.Context, client *http.Client, endpoint string) string {
+type versionResult struct {
+	status  string
+	version string
+}
+
+// probeVersion 是服务可用性的唯一判定来源：只有 HTTP 200 且 gitVersion
+// 合法才算 Available。
+func probeVersion(ctx context.Context, client *http.Client, endpoint string) versionResult {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return ""
+		return versionResult{status: Invalid}
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return ""
+		return versionResult{status: transportStatus(err)}
 	}
 	defer res.Body.Close()
-	var body struct{ GitVersion string }
-	if res.StatusCode == http.StatusOK && json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&body) == nil && gitVersion.MatchString(body.GitVersion) {
-		return body.GitVersion
+	switch res.StatusCode {
+	case http.StatusUnauthorized:
+		return versionResult{status: Authentication}
+	case http.StatusForbidden:
+		return versionResult{status: Forbidden}
+	case http.StatusOK:
+		var body struct{ GitVersion string }
+		err := json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&body)
+		if errors.Is(err, context.DeadlineExceeded) {
+			return versionResult{status: Timeout}
+		}
+		if err != nil || !gitVersion.MatchString(body.GitVersion) {
+			return versionResult{status: InvalidServiceResponse}
+		}
+		return versionResult{status: Available, version: body.GitVersion}
+	default:
+		return versionResult{status: UnexpectedServiceStatus}
 	}
-	return ""
 }
 
-func probeIdentity(ctx context.Context, client *http.Client, base *url.URL, version string) (status string, httpStatus int) {
+func probeIdentity(ctx context.Context, client *http.Client, base *url.URL, version string) (identity string, httpStatus int) {
 	apiVersion := "authentication.k8s.io/" + version
 	endpoint := base.JoinPath("apis", apiVersion, "selfsubjectreviews")
 	review := `{"apiVersion":"` + apiVersion + `","kind":"SelfSubjectReview"}`
@@ -132,20 +160,24 @@ func probeIdentity(ctx context.Context, client *http.Client, base *url.URL, vers
 	req.Header.Set("Content-Type", "application/json")
 	res, err := client.Do(req)
 	if err != nil {
-		switch {
-		case errors.Is(err, context.DeadlineExceeded):
-			return Timeout, 0
-		case isTLS(err):
-			return TLSError, 0
-		default:
-			return Network, 0
-		}
+		return transportStatus(err), 0
 	}
 	defer res.Body.Close()
-	return reviewStatus(res), res.StatusCode
+	return identityStatus(res), res.StatusCode
 }
 
-func reviewStatus(res *http.Response) string {
+func transportStatus(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return Timeout
+	case isTLS(err):
+		return TLSError
+	default:
+		return Network
+	}
+}
+
+func identityStatus(res *http.Response) string {
 	switch res.StatusCode {
 	case http.StatusUnauthorized:
 		return Authentication
@@ -183,7 +215,7 @@ func reviewStatus(res *http.Response) string {
 	if body.Status.UserInfo.Username == "system:anonymous" {
 		return Authentication
 	}
-	return Available
+	return Verified
 }
 
 func isTLS(err error) bool {
