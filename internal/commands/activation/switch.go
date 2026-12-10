@@ -29,7 +29,12 @@ type activationStore interface {
 	InTransaction(func(library.Transaction) error) error
 }
 
-func New(home string, store activationStore) Environment {
+func New(home string, store activationStore) Environment { return newActivation(home, store) }
+
+// NewNamespace 组装命名空间候选和切换能力；与 New 共用同一受管库和全局默认入口。
+func NewNamespace(home string, store activationStore) Namespace { return newActivation(home, store) }
+
+func newActivation(home string, store activationStore) activation {
 	return activation{
 		store: store, loader: kube.NewEffectiveLoader(),
 		defaultConfig: filepath.Join(home, ".kube", "config"),
@@ -177,41 +182,48 @@ func (w activation) DefaultID() string { return w.managedOrigin(w.defaultPath())
 // 全局锁防止软链接切换，库锁保证 client-go 读取受管路径前完成事务恢复。
 func (w activation) ReadActive(env string) (active kube.Active, managed *catalog.Entry, err error) {
 	err = w.defaultLock(func() error {
-		sources := []string{w.defaultPath()}
-		if env != "" {
-			sources = filepath.SplitList(env)
+		active, managed, err = w.readActive(env)
+		return err
+	})
+	return active, managed, err
+}
+
+// readActive 假定已持有全局锁，供需要读写同一快照的用例在锁内复用。
+func (w activation) readActive(env string) (active kube.Active, managed *catalog.Entry, err error) {
+	sources := []string{w.defaultPath()}
+	if env != "" {
+		sources = filepath.SplitList(env)
+	}
+	mayUseLibrary := false
+	for _, source := range sources {
+		if source != "" && w.managedOrigin(source) != "" {
+			mayUseLibrary = true
+			break
 		}
-		mayUseLibrary := false
-		for _, source := range sources {
-			if source != "" && w.managedOrigin(source) != "" {
-				mayUseLibrary = true
-				break
-			}
-		}
-		if !mayUseLibrary {
-			active, err = w.loader.Current(w.defaultPath(), env)
+	}
+	if !mayUseLibrary {
+		active, err = w.loader.Current(w.defaultPath(), env)
+		return active, nil, err
+	}
+	err = w.store.InTransaction(func(tx library.Transaction) error {
+		active, err = w.loader.Current(w.defaultPath(), env)
+		if err != nil {
 			return err
 		}
-		return w.store.InTransaction(func(tx library.Transaction) error {
-			active, err = w.loader.Current(w.defaultPath(), env)
-			if err != nil {
-				return err
-			}
-			id := w.managedOrigin(active.Origins[0])
-			if id == "" {
+		id := w.managedOrigin(active.Origins[0])
+		if id == "" {
+			return nil
+		}
+		for _, origin := range active.Origins[1:] {
+			if w.managedOrigin(origin) != id {
 				return nil
 			}
-			for _, origin := range active.Origins[1:] {
-				if w.managedOrigin(origin) != id {
-					return nil
-				}
-			}
-			item, checkErr := validatedEntry(tx, id)
-			if checkErr == nil && active.Details.Context == item.Context {
-				managed = &item
-			}
-			return nil
-		})
+		}
+		item, checkErr := validatedEntry(tx, id)
+		if checkErr == nil && active.Details.Context == item.Context {
+			managed = &item
+		}
+		return nil
 	})
 	return active, managed, err
 }

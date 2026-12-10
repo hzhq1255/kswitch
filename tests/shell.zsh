@@ -77,6 +77,11 @@ done
     _kubenav_complete
     (( ${offered[(Ie)--get-config-name]} && ${offered[(Ie)--get-context]} &&
        ${offered[(Ie)--get-user]} && ${offered[(Ie)--get-cluster]} ))
+    offered=()
+    words=(kubenav ns '')
+    CURRENT=3
+    _kubenav_complete
+    (( ${#offered} == 0 ))
 )
 
 cp "$sandbox/global.yaml" "$HOME/.kube/config"
@@ -131,7 +136,7 @@ if [[ $alpha_status == ready && $beta_status == ready ]]; then
     [[ $(readlink "$HOME/.kube/config") == "$initial" && -z ${KUBECONFIG-} ]]
     kubenav use beta
     kubenav use global
-    beta_id=$(kubenav ls beta | awk 'NR == 2 {print $1}')
+    beta_id=$(kubenav show beta | grep -oE '[0-9a-f]{32}' | head -n 1)
     print -r -- "$beta_id" | kubenav
     [[ $(kubenav current) == *"Context: context-beta"* ]]
     kubenav use global

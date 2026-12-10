@@ -24,6 +24,7 @@ type app struct {
 	console      console
 	out          io.Writer
 	environment  activation.Environment
+	namespaces   activation.Namespace
 	directory    directory.Directory
 	importer     importconfig.Importer
 	observation  probe.Observation

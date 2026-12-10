@@ -13,6 +13,7 @@ func newApp(home string, store library.Store) app {
 	environment := activation.New(home, store)
 	return app{
 		environment: environment,
+		namespaces:  activation.NewNamespace(home, store),
 		directory:   directory.New(store),
 		importer:    importconfig.New(home, store),
 		observation: probe.New(store, environment),

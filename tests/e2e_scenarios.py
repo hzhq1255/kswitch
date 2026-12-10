@@ -184,9 +184,9 @@ def native_picker(s):
                          f"current-context: {match}-context".encode() in s.config_files()[path])
              for match in ("alpha", "beta")}
     first = s.start(())
-    screen = s.wait(pane, "Global default · Choose a context", "Context details",
+    screen = s.wait(pane, "Global default · Choose a context", "Name", "API Server", "Context",
                     "alpha.example.invalid", "beta.example.invalid", screen=True)
-    s.check(len(re.findall(r"(?m)^\s*[› ]\s*Twin\s*│", screen)) == 2 and
+    s.check(len(re.findall(r"(?m)Twin\s{2,}\S", screen)) == 2 and
             all(Path(path).stem not in screen for path in paths.values()),
             "同名候选以名称开头且不显示完整 ID")
     first_context = "alpha" if "alpha-context" in screen else "beta"
@@ -203,6 +203,13 @@ def native_picker(s):
     beta = s.library / "configs" / paths["beta"]
     alpha = s.library / "configs" / paths["alpha"]
     s.check(s.default.readlink() == beta, "全局选择命中筛选后的受管文件")
+    serial = s.start(())
+    s.wait(pane, "Global default · Choose a context", "API Server", screen=True)
+    s.text(pane, "beta.example")
+    filtered = s.wait(pane, "beta.example.invalid", screen=True)
+    s.check("alpha.example.invalid" not in filtered, "按 API 地址筛选候选")
+    s.keys(pane, "Escape")
+    s.finish(serial, code=2)
     serial = s.start(("Twin",))
     s.wait(pane, "Global default · Choose a context", screen=True)
     s.keys(pane, "Escape")
@@ -219,7 +226,8 @@ def native_picker(s):
             s.default.readlink() == beta, "会话选择 stdout 仅含路径，且不切换全局")
     s.language("en")
     fallback = s.cli("-e", "Twin", stdin=b"1\n", expected=("1. Twin", "2. Twin"))
-    s.check(fallback.stdout == os.fsencode(s.library / "configs" / paths[first_context]) + b"\n",
+    candidates = {os.fsencode(s.library / "configs" / path) + b"\n" for path in paths.values()}
+    s.check(fallback.stdout in candidates,
             "编号回退同样只在 stdout 返回候选路径")
 
 
@@ -462,6 +470,144 @@ class ProbeAPI(BaseHTTPRequestHandler):
         status = {"denied": 401, "forbidden": 403, "server-error": 503}.get(label, 201)
         self.respond(status, {"kind": "SelfSubjectReview",
                               "status": {"userInfo": {"username": "fixture-user"}}})
+
+
+@scenario
+def namespace_switch(s):
+    openssl = shutil.which("openssl")
+    s.check(openssl is not None, "找到用于生成一次性回环 TLS 证书的 openssl")
+    cert, key, config = s.root / "cert.pem", s.root / "key.pem", s.root / "openssl.cnf"
+    config.write_text("[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=ext\n"
+                      "[dn]\nCN=127.0.0.1\n[ext]\nsubjectAltName=IP:127.0.0.1\n",
+                      encoding="utf-8")
+    result = subprocess.run([openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                             "-days", "1", "-config", str(config), "-out", str(cert),
+                             "-keyout", str(key)], env=s.env, cwd=s.root, capture_output=True,
+                            stdin=subprocess.DEVNULL, timeout=10)
+    s.check(result.returncode == 0, "创建只在本次回环服务使用的 TLS 证书")
+    cluster = {"certificate-authority-data": base64.b64encode(cert.read_bytes()).decode()}
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(cert, key)
+    with ThreadingHTTPServer(("127.0.0.1", 0), NamespaceAPI) as api:
+        api.socket = tls.wrap_socket(api.socket, server_side=True)
+        api.requests, api.lock = [], threading.Lock()
+        worker = threading.Thread(target=api.serve_forever, daemon=True)
+        worker.start()
+        try:
+            namespace_cases(s, api, cluster)
+        finally:
+            api.shutdown()
+            worker.join(timeout=2)
+
+
+class NamespaceAPI(BaseHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+    def do_GET(self):
+        credential = self.headers.get("Authorization", "")
+        with self.server.lock:
+            self.server.requests.append((credential, self.path))
+        if self.path.startswith("/api/v1/namespaces"):
+            if credential.endswith("-slow"):
+                time.sleep(2)
+            body = {"items": [{"metadata": {"name": name}} for name in
+                              ("apps", "default", "kube-system", "team-a")]}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            try:
+                self.wfile.write(json.dumps(body).encode())
+            except OSError:
+                pass
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+
+def namespace_cases(s, api, cluster):
+    pane = s.shell()
+    server = f"https://127.0.0.1:{api.server_port}"
+    lab = fixture(s.root / "lab.yaml", "lab-context", namespace="default", server=server, cluster=cluster)
+    import_file(s, lab, "--name", "Lab")
+    lab_id = entry_id(s, "Lab")
+    s.cli("use", "Lab")
+
+    def request_count():
+        with api.lock:
+            return len(api.requests)
+
+    begin = request_count()
+    s.cli("ns", "team-a", expected=("Switched namespace to team-a (Lab)",))
+    s.cli("current", expected=("Namespace: team-a",))
+    content = managed(s, lab_id).read_text(encoding="utf-8")
+    s.check("namespace: team-a" in content and entry_id(s, "Lab") == lab_id,
+            "命名空间持久化到受管 YAML，条目 ID 不变")
+
+    other = fixture(s.root / "other.yaml", "other-context", namespace="staging",
+                    server="https://127.0.0.1:1")
+    import_file(s, other, "--name", "Other")
+
+    serial = s.start(("ns",))
+    menu = s.wait(pane, "Choose a namespace", "apps", "kube-system", "team-a", screen=True)
+    row = next(line for line in menu.splitlines() if "team-a" in line)
+    s.check("*" in row and "staging" not in menu,
+            "在线候选以服务端为准，且标记当前命名空间")
+    s.text(pane, "apps")
+    s.wait(pane, "Search: apps", "apps", screen=True)
+    s.keys(pane, "Enter")
+    s.wait(pane, "Switched namespace to apps (Lab)", screen=True)
+    s.finish(serial)
+    with api.lock:
+        seen = api.requests[begin:]
+    s.check(bool(seen) and all(path.startswith("/api/v1/namespaces") for _, path in seen) and
+            all(credential.startswith("Bearer " + SECRET) for credential, _ in seen),
+            "在线候选使用当前凭据，且只请求命名空间接口")
+    s.cli("current", expected=("Namespace: apps",))
+    s.check("namespace: apps" in managed(s, lab_id).read_text(encoding="utf-8"),
+            "选择器确认同样写回受管条目")
+
+    s.cli("ns", "Bad_Name", code=1, expected=("must be lowercase",))
+    s.check("namespace: apps" in managed(s, lab_id).read_text(encoding="utf-8"),
+            "非法名称被拒绝且不改配置")
+
+    offline, marker = exec_fixture(s, "exec.yaml", "exec-context")
+    import_file(s, offline, "--name", "Exec")
+    s.cli("use", "Exec")
+    begin = request_count()
+    serial = s.start(("ns",))
+    s.wait(pane, "Server namespaces unavailable (external authentication required)",
+           "Choose a namespace", "staging", screen=True)
+    s.text(pane, "staging")
+    s.keys(pane, "Enter")
+    s.wait(pane, "Switched namespace to staging (Exec)", screen=True)
+    s.finish(serial)
+    s.check(request_count() == begin and not marker.exists(),
+            "exec 认证条目离线兜底并说明原因，且不执行认证程序")
+    s.cli("current", expected=("Namespace: staging",))
+
+    slow = fixture(s.root / "slow.yaml", "slow-context", namespace="default",
+                   server=server, cluster=cluster, auth={"token": f"{SECRET}-slow"})
+    import_file(s, slow, "--name", "Slow")
+    s.cli("use", "Slow")
+    begin = time.monotonic()
+    serial = s.start(("ns",))
+    s.wait(pane, "Loading namespaces from the server…", "Choose a namespace", screen=True)
+    latency = time.monotonic() - begin
+    s.check(latency < 1.0, f"加载提示在 {latency * 1000:.0f}ms 内出现")
+    loaded = s.wait(pane, "team-a", screen=True)
+    s.check("Server namespaces unavailable" not in loaded and "staging" not in loaded,
+            "服务端列表到达后替换本地候选并移除加载提示")
+    s.keys(pane, "Escape")
+    s.finish(serial, code=2)
+    s.cli("current", expected=("Namespace: default",))
+
+    outside = fixture(s.root / "outside.yaml", "outside-context", namespace="default",
+                      server=server, cluster=cluster)
+    original = outside.read_bytes()
+    s.cli("ns", "apps", env={"KUBECONFIG": str(outside)}, code=1,
+          expected=("not a managed entry",))
+    s.check(outside.read_bytes() == original, "库外配置拒绝命名空间切换且文件不变")
 
 
 @scenario

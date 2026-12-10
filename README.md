@@ -36,13 +36,15 @@ kubenav current --get-config-name     # 只输出配置名称
 kubenav current --get-context         # 只输出 context 名称
 kubenav current --get-user            # 只输出 kubeconfig 的用户引用名
 kubenav current --get-cluster         # 只输出 kubeconfig 的集群引用名
+kubenav ns                            # 切换当前生效条目的命名空间
+kubenav ns team-a                     # 直接切换到指定命名空间
 kubenav ls --group dev west           # 按分组过滤，再搜索名称、分组或标签
 kubenav show dev
 kubenav edit dev
 kubenav tui                           # 打开全屏终端管理界面
 ```
 
-切换选择器的标题会标明「全局默认」或「当前会话」。条目按名称显示，列表下方是当前选中项的详情。直接输入可按名称、分组或标签筛选；按 `↑` / `↓` 移动、`Enter` 确认、`Esc` 取消。非交互输入仍使用编号菜单。完整 ID 可从 `ls` 获取并传给脚本，不在切换列表中显示。
+切换选择器的标题会标明「全局默认」或「当前会话」，列表带表头：宽终端显示名称、分组、标签、API 地址、上下文、用户引用和命名空间等列，`*` 标记全局默认；中等宽度自动减少列，窄终端为「名称 / API 地址」两列并在下方显示详情。拖动窗口会随尺寸实时切换布局。直接输入可按名称、地址、标签、上下文等任一显示列筛选；按 `↑` / `↓` 移动、`Enter` 确认、`Esc` 取消。非交互输入仍使用编号菜单。完整 ID 可从 `ls` 获取并传给脚本，不在切换列表中显示。
 
 `current --get-*` 每次只接受一个选项，成功时输出一行，不带字段标签。`--get-config-name` 对受管配置返回条目名称，对库外配置返回 context 名称。当前 context 未配置用户时，`--get-user` 输出空行；它不会向集群查询实际身份。
 
@@ -95,6 +97,17 @@ kubenav rm dev
 探测独立读取 `/version`，并通过 `SelfSubjectReview` 检查 API Server 识别到的身份，不创建持久资源。参考 [`kubectl auth whoami`](https://github.com/kubernetes/kubectl/blob/v0.31.0/pkg/cmd/auth/whoami.go)，按 `v1`、`v1beta1`、`v1alpha1` 的顺序尝试；KubeNav 仅在端点返回 `404`、`405` 或 `410` 时，才会在同一超时内尝试下一版。认证失败、权限不足、无效响应和服务端错误分别报告。能读版本不代表认证成功；`available` 也不代表有业务资源权限。探测不运行 kubeconfig 外部认证程序。`ls` 只显示最近一次结果，不发请求。
 
 删除前会显示全局默认和本会话 `KUBECONFIG` 中可查到的引用，并要求确认。全局默认必须先切走；其他终端的引用无法枚举。
+
+## 切换命名空间
+
+```sh
+kubenav ns                # 列出候选，* 标记当前命名空间
+kubenav ns team-a         # 直接切换
+```
+
+命名空间属于 context。切换会写入当前受管条目的 `namespace` 字段并更新摘要：条目 ID、分组、标签、描述和已有探测结果都不变，所有使用该条目的终端都生效。受管文件被外部改过、或当前生效配置不在配置库中时，会拒绝写入并提示原因，不修改任何文件。
+
+候选项优先从集群读取（`GET /api/v1/namespaces`），使用当前 kubeconfig 的凭据和 TLS 设置，不运行外部认证程序。交互选择器会先用本地候选立即显示，服务端列表到达后再替换为服务端结果，等待期间会显示加载提示；按 `Esc` 可取消在途请求并立即退出。能访问 API 时以服务端返回的列表为准，不再混入本地候选。集群不可达、认证失败或使用 exec/auth-provider 认证时，退回本地配置库中出现过的命名空间加 `default`，并提示候选仅来自本地及原因，也可以直接输入任意合法名称。名称按 Kubernetes 规则校验（小写字母、数字和 `-`，最长 63 字符）。
 
 ## 备份、恢复和回退
 

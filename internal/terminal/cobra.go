@@ -66,7 +66,7 @@ func (a app) cobraRoot() *cobra.Command {
 	})
 	use.Flags().BoolP("env", "e", false, "Switch the current zsh session")
 	root.AddCommand(
-		use, a.newCurrentCommand(),
+		use, a.newCurrentCommand(), a.newNamespaceCommand(),
 		a.newListCommand(), a.newShowCommand(), a.newEditCommand(), a.newImportCommand(),
 		a.newProbeCommand(), a.newRemoveCommand(), a.newBackupCommand(), a.newRestoreCommand(), a.newTUICommand(),
 	)

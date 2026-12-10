@@ -22,7 +22,7 @@ python3 tests/e2e.py --binary /path/to/current/kubenav --baseline /path/to/bf5a4
 
 ## 验收边界
 
-- 本地套件覆盖 CLI/TUI/zsh 交互、合成旧文件迁移、模拟 SSH、回环探测和同版本整库恢复。真实 SSH、目标集群、外部认证及真实迁移/回退需另行授权；macOS/Ubuntu 远端 CI 仍是发布门槛。
+- 本地套件覆盖 CLI/TUI/zsh 交互、合成旧文件迁移、模拟 SSH、回环探测、命名空间切换（在线列表与 exec 离线兜底）和同版本整库恢复。真实 SSH、目标集群、外部认证及真实迁移/回退需另行授权；macOS/Ubuntu 远端 CI 仍是发布门槛。
 - `historical-cli-protocol` 用 `KUBENAV_HOME` 和旧版的 `KSWITCH_HOME` 指向同一个旧库，比较退出码和机器输出的原始字节，并验证当前命令仍能用 `KSWITCH_HOME` 读取旧库。历史事务恢复、旧 v1 归档及不同版本并发用库需使用相应历史样本单独验证。
 - 备份端到端案例检查真实恢复结果；并发时点与中途故障使用既有 `internal/terminal: TestBackupWaitsForConcurrentRefresh`、`internal/library: TestStorageSnapshotAndWriterShareLock`、`TestStorageCommitFailureRollsBack`、`TestStorageCrashRecovery`。过期预览和探测取消由 `internal/commands/importconfig: TestImportPlanRejectsAStalePreviewWithoutWriting`、`internal/terminal: TestTUIProbeCancellationReachesRequest` 等项目测试提供确定性覆盖，这些检查不由此脚本启动。
 - 导入向导路径补全、TUI 批量元数据、已知的路径解析及受管 YAML 修复差距按规格移交继续跟踪。

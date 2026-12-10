@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/hzhq1255/kubenav/internal/kube"
@@ -54,6 +55,9 @@ func (l language) localize(err error) error {
 	message := err.Error()
 	translated := l.text(message)
 	if message == translated {
+		translated = l.namespaceErrorText(message)
+	}
+	if message == translated {
 		if cause := errors.Unwrap(err); cause != nil {
 			if prefix, ok := strings.CutSuffix(message, ": "+cause.Error()); ok {
 				context := l.text(prefix)
@@ -66,6 +70,25 @@ func (l language) localize(err error) error {
 		return localizedError{err, translated}
 	}
 	return err
+}
+
+// 命名空间校验错误中的引号由核心生成；提取名称后仅翻译说明。
+func (l language) namespaceErrorText(message string) string {
+	value, ok := strings.CutPrefix(message, "namespace ")
+	if !ok {
+		return message
+	}
+	for _, suffix := range []string{
+		" must be at most 63 characters",
+		" must be lowercase alphanumeric or '-', starting and ending alphanumeric",
+	} {
+		if quoted, ok := strings.CutSuffix(value, suffix); ok {
+			if name, err := strconv.Unquote(quoted); err == nil {
+				return fmt.Sprintf(l.text("namespace %q"+suffix), name)
+			}
+		}
+	}
+	return message
 }
 
 func localeBase(locale string) string {

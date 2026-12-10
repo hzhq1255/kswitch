@@ -49,12 +49,16 @@ fi
 
 function _kubenav_complete() {
     local -a commands candidates options
+    # 去掉空输出产生的空元素，避免 compadd 空候选。
     if (( CURRENT == 2 )); then
         commands=("${(@f)$(command kubenav __command_metadata commands 2>/dev/null)}")
+        commands=("${(@)commands:#}")
         options=("${(@f)$(command kubenav __command_metadata flags use 2>/dev/null)}")
+        options=("${(@)options:#}")
         compadd -- "${commands[@]}" "${options[@]}"
     else
         options=("${(@f)$(command kubenav __command_metadata flags "${words[2]}" 2>/dev/null)}")
+        options=("${(@)options:#}")
         (( $#options )) && compadd -- "${options[@]}"
     fi
     case "${words[2]}" in
@@ -70,12 +74,13 @@ function _kubenav_complete() {
                 return
             fi
             ;;
-        current|tui|help)
+        current|ns|tui|help)
             (( CURRENT > 2 )) && return
             ;;
     esac
     candidates=("${(@f)$(command kubenav __complete 2>/dev/null)}")
-    compadd -- "${candidates[@]}"
+    candidates=("${(@)candidates:#}")
+    (( $#candidates )) && compadd -- "${candidates[@]}"
 }
 
 autoload -Uz add-zsh-hook
