@@ -8,7 +8,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/hzhq1255/kswitch/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/commands/transfer"
 	"github.com/spf13/cobra"
 )
 

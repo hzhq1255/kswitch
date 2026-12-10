@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kswitch/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/rivo/tview"
 )
 
@@ -92,7 +92,7 @@ func (a app) chooseOnScreen(screen tcell.Screen, rows []directory.Item, title st
 	return selected, nil
 }
 
-// 像 tssh 一样把提示、候选和当前项详情连在一起，不把列表拉满屏幕。
+// 提示、候选和当前项详情连在一起，列表不占满屏幕。
 type selectorView struct {
 	*tview.Box
 	search                   *tview.InputField
@@ -150,11 +150,12 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 	if v.searching {
 		_, labelWidth := tview.Print(screen, tr("Search: "), x, y, width, tview.AlignLeft, tcell.ColorDefault)
 		hint := tr("Enter Select  Esc Cancel")
-		start := tview.TaggedStringWidth(tview.Escape(v.search.GetText())) + 2
+		hintWidth := cellWidth(hint) + 2
 		fieldWidth := width - labelWidth
-		if start+tview.TaggedStringWidth(hint) <= fieldWidth {
-			tview.Print(screen, muted(hint), x+labelWidth+start, y, fieldWidth-start, tview.AlignLeft, tcell.ColorDefault)
-			fieldWidth = start
+		// 输入区不随文字长短抖动，给全宽字和光标留出空间。
+		if fieldWidth-hintWidth >= 20 {
+			fieldWidth -= hintWidth
+			tview.Print(screen, muted(hint), x+labelWidth+fieldWidth+2, y, hintWidth-2, tview.AlignLeft, tcell.ColorDefault)
 		}
 		v.search.SetRect(x+labelWidth, y, fieldWidth, 1)
 		v.search.Draw(screen)
@@ -165,13 +166,16 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 		if tview.TaggedStringWidth(hint) > width {
 			hint = tr("↑↓  Type to filter  Enter Select  Esc Cancel")
 		}
+		if tview.TaggedStringWidth(hint) > width {
+			hint = tr("↑↓  Enter Select  Esc Cancel  ? Help")
+		}
 		line(muted(hint))
 		if v.help && height >= 5 {
 			line(muted(tr("/ Search  PgUp/PgDn Page  Home/End First/Last  Ctrl-C Cancel")))
 			height--
 		}
 	}
-	line("[navy]?[-] " + v.title + ":")
+	line("[aqua::b]?[-::-] [::b]" + tview.Escape(v.title) + "[-::-]")
 	if len(v.visible) == 0 {
 		line(muted(tr("No matching contexts")))
 		return
@@ -190,18 +194,16 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 		} else if i == end-1 && end < len(v.visible) {
 			offset = "↓"
 		}
-		marker, nameStyle, detailStyle := " ", "[teal]", "[purple]"
+		marker, nameStyle, detailStyle := " ", "[aqua::d]", "[silver::d]"
 		if i == v.current {
-			marker, nameStyle, detailStyle = "[green::b]›[-::-]", "[teal::b]", "[purple::b]"
+			marker, nameStyle, detailStyle = "[lime::b]›[-::-]", "[red::b]", "[aqua]"
 		}
 		row := v.visible[i]
 		name := display(v.rows[row].Name)
-		label := offset + " " + marker + "    " + nameStyle + tview.Escape(name) + "[-::-]"
+		label := muted(offset) + "[-::-] " + marker + "  " + nameStyle + tview.Escape(name) + "[-::-]"
 		used := printSelectorLine(screen, label, x, y, width)
 		if detail, ok := strings.CutPrefix(v.labels[row], name+" | "); ok && width-used > 3 {
-			tview.Print(screen, " (", x+used, y, 2, tview.AlignLeft, tcell.ColorDefault)
-			detailWidth := printSelectorLine(screen, detailStyle+tview.Escape(detail), x+used+2, y, width-used-3)
-			tview.Print(screen, ")", x+used+2+detailWidth, y, 1, tview.AlignLeft, tcell.ColorDefault)
+			printSelectorLine(screen, "  "+detailStyle+"│ "+tview.Escape(detail), x+used, y, width-used)
 		}
 		y++
 		bodyHeight--
@@ -209,11 +211,16 @@ func (v *selectorView) Draw(screen tcell.Screen) {
 	if bodyHeight == 0 {
 		return
 	}
-	line("--------- " + tr("Context details") + " ----------")
-	bodyHeight--
 	item := v.rows[v.visible[v.current]]
+	line("[lime::b]" + tr("Select: ") + tview.Escape(display(item.Name)) + "[-::-]")
+	bodyHeight--
+	if bodyHeight == 0 {
+		return
+	}
+	line(muted("── " + tr("Context details") + " ──"))
+	bodyHeight--
 	fields := [][2]string{
-		{tr("Name"), item.Name}, {tr("API Server"), item.Server}, {tr("Group"), item.Group},
+		{tr("API Server"), item.Server}, {tr("Group"), item.Group},
 		{tr("Tags"), strings.Join(item.Tags, ", ")}, {tr("Context"), item.Context},
 		{tr("User"), item.User}, {tr("Namespace"), item.Namespace},
 	}

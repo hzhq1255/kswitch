@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/hzhq1255/kswitch/internal/terminal"
+	"github.com/hzhq1255/kubenav/internal/terminal"
 )
 
 func main() {

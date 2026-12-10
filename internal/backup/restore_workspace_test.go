@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kswitch/internal/backup"
-	"github.com/hzhq1255/kswitch/internal/catalog"
-	"github.com/hzhq1255/kswitch/internal/commands/transfer"
-	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/library"
 )
 
 func TestRestoreRechecksDestinationAfterConfirmation(t *testing.T) {

@@ -34,8 +34,14 @@ const (
 	UnexpectedReviewStatus = "unexpected identity review HTTP status"
 )
 
+type ReviewAttempt struct {
+	Version    string
+	HTTPStatus int // 没有收到 HTTP 响应时为 0。
+}
+
 type Result struct {
 	Status, Version string
+	ReviewAttempts  []ReviewAttempt
 }
 
 type Prober interface {
@@ -79,15 +85,21 @@ func (prober) Probe(ctx context.Context, config *api.Config, limit time.Duration
 	defer cancel()
 	version := make(chan string, 1)
 	go func() { version <- probeVersion(ctx, client, base.JoinPath("version").String()) }()
-	status := probeIdentity(ctx, client, base, "authentication.k8s.io/v1")
-	if status == UnsupportedReview {
-		status = probeIdentity(ctx, client, base, "authentication.k8s.io/v1beta1")
+	var result Result
+	for _, reviewVersion := range []string{"v1", "v1beta1", "v1alpha1"} {
+		status, httpStatus := probeIdentity(ctx, client, base, reviewVersion)
+		result.Status = status
+		result.ReviewAttempts = append(result.ReviewAttempts, ReviewAttempt{Version: reviewVersion, HTTPStatus: httpStatus})
+		if status != UnsupportedReview {
+			break
+		}
 	}
-	if status == Available && base.Scheme != "https" {
+	if result.Status == Available && base.Scheme != "https" {
 		// client-go 不会通过明文 HTTP 发送 kubeconfig 凭据。
-		status = Unverified
+		result.Status = Unverified
 	}
-	return Result{Status: status, Version: <-version}
+	result.Version = <-version
+	return result
 }
 
 var gitVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+[A-Za-z0-9.+-]{0,100}$`)
@@ -109,26 +121,31 @@ func probeVersion(ctx context.Context, client *http.Client, endpoint string) str
 	return ""
 }
 
-func probeIdentity(ctx context.Context, client *http.Client, base *url.URL, apiVersion string) string {
+func probeIdentity(ctx context.Context, client *http.Client, base *url.URL, version string) (status string, httpStatus int) {
+	apiVersion := "authentication.k8s.io/" + version
 	endpoint := base.JoinPath("apis", apiVersion, "selfsubjectreviews")
 	review := `{"apiVersion":"` + apiVersion + `","kind":"SelfSubjectReview"}`
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), strings.NewReader(review))
 	if err != nil {
-		return Invalid
+		return Invalid, 0
 	}
 	req.Header.Set("Content-Type", "application/json")
 	res, err := client.Do(req)
 	if err != nil {
 		switch {
 		case errors.Is(err, context.DeadlineExceeded):
-			return Timeout
+			return Timeout, 0
 		case isTLS(err):
-			return TLSError
+			return TLSError, 0
 		default:
-			return Network
+			return Network, 0
 		}
 	}
 	defer res.Body.Close()
+	return reviewStatus(res), res.StatusCode
+}
+
+func reviewStatus(res *http.Response) string {
 	switch res.StatusCode {
 	case http.StatusUnauthorized:
 		return Authentication

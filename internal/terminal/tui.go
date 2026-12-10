@@ -5,10 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kswitch/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/rivo/tview"
 	"golang.org/x/term"
 )
@@ -28,6 +29,7 @@ type terminalUI struct {
 	rows, visible                 []directory.Item
 	query, group, probeStatus     string
 	globalID                      string
+	pendingFocus                  string
 	busy, compact                 bool
 	cancelBusy                    context.CancelFunc
 	dialogKey                     func(*tcell.EventKey) *tcell.EventKey
@@ -71,7 +73,8 @@ func newTerminalUI(a app) (*terminalUI, error) {
 		u.sidebar.AddItem(u.backend.lang.text(item.title), "", item.key, item.run)
 	}
 
-	u.table = tview.NewTable().SetFixed(1, 0).SetSelectable(true, false).SetSelectedStyle(tuiSelection)
+	u.table = tview.NewTable().SetFixed(1, 0).SetSelectable(true, false).SetSelectedStyle(tuiSelection).
+		SetBorders(true).SetBordersColor(tcell.ColorGray)
 	u.table.SetBorder(true).SetTitle(" " + u.backend.lang.text("Contexts") + " ")
 	u.table.SetSelectionChangedFunc(func(_, _ int) { u.renderDetails() })
 	u.table.SetSelectedFunc(func(_, _ int) { u.inspect() })
@@ -143,7 +146,7 @@ func (u *terminalUI) reload() error {
 			break
 		}
 	}
-	u.header.SetText(fmt.Sprintf(u.backend.lang.text(" KSwitch  /  Context library     Global default: %s"), display(label)))
+	u.header.SetText(fmt.Sprintf(u.backend.lang.text(" KubeNav  /  Context library     Global default: %s"), display(label)))
 	u.renderRows()
 	return nil
 }
@@ -162,35 +165,38 @@ func (u *terminalUI) renderRows() {
 	u.filter.SetText(fmt.Sprintf(u.backend.lang.text(" %d/%d contexts   Search: %s   Group: %s   Probe: %s"),
 		len(u.visible), len(u.rows), display(orDash(u.query)), display(orDash(u.group)), orDash(u.backend.lang.text(u.probeStatus))))
 	u.table.Clear().SetOffset(0, 0)
-	labels := []string{"", "Name", "Group", "Probe", "API Server"}
-	widths := []int{1, 27, 14, 22, 48}
+	labels := []string{"CURRENT", "Name", "Group", "Probe", "API Server"}
+	widths := []int{cellWidth(u.backend.lang.text(labels[0])) + 2, 27, 14, 22, 48}
+	expansions := []int{0, 2, 1, 1, 3}
 	columns := len(labels)
 	if u.compact {
 		columns = 4
 		widths[1], widths[2], widths[3] = 21, 11, 17
 	}
 	for col, label := range labels[:columns] {
-		u.table.SetCell(0, col, tview.NewTableCell(u.backend.lang.text(label)).SetSelectable(false).SetTextColor(tuiAccent).SetMaxWidth(widths[col]))
+		u.table.SetCell(0, col, tview.NewTableCell(" "+u.backend.lang.text(label)+" ").
+			SetSelectable(false).SetTextColor(tuiAccent).SetAlign(tview.AlignCenter).SetMaxWidth(widths[col]))
 	}
 	cursor := 0
 	if len(u.visible) > 0 {
 		cursor = 1
 	}
 	for i, item := range u.visible {
-		mark := " "
-		if u.globalID == item.ID {
-			mark = "*"
-		}
-		values := []string{mark, item.Name, orDash(item.Group), u.backend.lang.text(item.Status()), orDash(item.Server)}
+		values := []string{currentMark(item.ID, u.globalID), item.Name, orDash(item.Group), u.backend.lang.text(item.Status()), orDash(item.Server)}
 		for col, value := range values[:columns] {
-			cell := tview.NewTableCell(tview.Escape(display(value))).SetMaxWidth(widths[col])
-			if col == columns-1 {
-				cell.SetExpansion(1)
-			}
+			cell := tview.NewTableCell(" " + tview.Escape(display(value)) + " ").SetAlign(tview.AlignCenter).SetMaxWidth(widths[col])
+			cell.SetExpansion(expansions[col])
 			u.table.SetCell(i+1, col, cell)
 		}
 		if item.ID == previous.ID {
 			cursor = i + 1
+		}
+	}
+	// 刚导入或刷新的条目优先成为当前行，让用户立即看到结果。
+	if focus := u.pendingFocus; focus != "" {
+		u.pendingFocus = ""
+		if index := slices.IndexFunc(u.visible, func(item directory.Item) bool { return item.ID == focus }); index >= 0 {
+			cursor = index + 1
 		}
 	}
 	u.table.Select(cursor, 0)
@@ -385,7 +391,7 @@ e  Edit         u  Switch global      d  Delete
 p  Probe        P  Probe all          b  Backup                   r  Restore
 ?  Help         q  Quit              Esc  Close or cancel a dialog
 
-The * marker shows the global default. Use kswitch -e from zsh to switch only that shell.`
+The * marker shows the global default. Use kubenav -e from zsh to switch only that shell.`
 
 func (u *terminalUI) help() {
 	u.message("Keyboard shortcuts", u.backend.lang.text(tuiHelp))

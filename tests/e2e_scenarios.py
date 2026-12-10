@@ -17,11 +17,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 SCENARIOS = {}
-PLUGIN = Path(__file__).resolve().parent.parent / "kswitch.plugin.zsh"
+PLUGIN = Path(__file__).resolve().parent.parent / "kubenav.plugin.zsh"
 IMPORT = "Write the previewed changes?"
 SECRET = "e2e-synthetic-credential"
 REVIEW_PATH = "/apis/authentication.k8s.io/v1/selfsubjectreviews"
 REVIEW_BETA_PATH = "/apis/authentication.k8s.io/v1beta1/selfsubjectreviews"
+REVIEW_ALPHA_PATH = "/apis/authentication.k8s.io/v1alpha1/selfsubjectreviews"
 REVIEW = {"apiVersion": "authentication.k8s.io/v1", "kind": "SelfSubjectReview"}
 
 
@@ -52,12 +53,13 @@ def import_file(s, path, *flags, binary=None):
 
 def entry_id(s, name, env=None):
     output = s.cli("show", name, env=env, absent=(SECRET,)).stdout.decode()
-    # show 目前在表格的第二行提供完整 ID；选项要求能用这个值定位。
-    lines = output.splitlines()
-    row = lines[1].split() if len(lines) >= 2 else []
-    s.check(row and re.fullmatch(r"[0-9a-f]{20,}", row[0]),
-            "详情提供可定位的完整 ID")
-    return row[0]
+    # 盒框表格把完整 ID 放在第一行；选项要求能用这个值定位。
+    row = next((re.split(r"│|\s+", line) for line in output.splitlines()
+                if re.search(r"[0-9a-f]{20,}", line)), [])
+    found = next((cell.strip() for cell in row
+                  if re.fullmatch(r"[0-9a-f]{20,}", cell.strip())), None)
+    s.check(found is not None, "详情提供可定位的完整 ID")
+    return found
 
 
 def managed(s, entry):
@@ -105,7 +107,7 @@ def cli_lifecycle(s):
     s.check(s.default.readlink() == managed(s, lab) and s.config_files() == initial,
             "全局引用拒绝保留入口和条目")
     s.command(("Other",), expected=("Global default: Other",))
-    s.command(f"KUBECONFIG={shlex.quote(str(managed(s, lab)))} kswitch rm {lab}",
+    s.command(f"KUBECONFIG={shlex.quote(str(managed(s, lab)))} kubenav rm {lab}",
               code=2, expected=("Current shell's KUBECONFIG references this entry",),
               replies=(("Delete this entry and its credential file?", "n"),))
     s.check(s.config_files() == initial, "取消删除不改变文件")
@@ -184,7 +186,7 @@ def native_picker(s):
     first = s.start(())
     screen = s.wait(pane, "Global default · Choose a context", "Context details",
                     "alpha.example.invalid", "beta.example.invalid", screen=True)
-    s.check(len(re.findall(r"(?m)^\s*[› ]\s*Twin\s*\(", screen)) == 2 and
+    s.check(len(re.findall(r"(?m)^\s*[› ]\s*Twin\s*│", screen)) == 2 and
             all(Path(path).stem not in screen for path in paths.values()),
             "同名候选以名称开头且不显示完整 ID")
     first_context = "alpha" if "alpha-context" in screen else "beta"
@@ -207,7 +209,7 @@ def native_picker(s):
     s.finish(serial, code=2)
     s.check(s.default.readlink() == beta, "Esc 取消不改变全局软链")
     s.language("zh-CN")
-    serial = s.start(f"kswitch -e Twin > {shlex.quote(str(s.root / 'selection'))}")
+    serial = s.start(f"kubenav -e Twin > {shlex.quote(str(s.root / 'selection'))}")
     s.wait(pane, "当前会话", "上下文", screen=True)
     s.text(pane, "blue")
     s.wait(pane, "blue", "alpha-context", screen=True)
@@ -241,7 +243,7 @@ def zsh_sessions_protocol(s):
     s.check(s.default.readlink() == paths["global"], "第三个全局选择独立于两个 zsh")
     for pane in (alpha, beta):
         target = shlex.quote(str(paths[pane]))
-        s.command(f"[[ $KUBECONFIG == {target} ]] && _kswitch_prompt && "
+        s.command(f"[[ $KUBECONFIG == {target} ]] && _kubenav_prompt && "
                   f"[[ $KUBE_PS1_CLUSTER == {pane} && $KUBE_PS1_CONTEXT == context-{pane}"
                   f" && $KUBE_PS1_NAMESPACE == ns-{pane} ]] && print -r -- 'session and prompt preserved'",
                   pane=pane, expected=("session and prompt preserved",))
@@ -251,11 +253,11 @@ def zsh_sessions_protocol(s):
 
     # 在 zsh 中调用真实补全函数，替换 compadd 以核对它提交给补全系统的候选。
     s.command("(autoload -Uz compinit; compinit -D -i; "
-              f"source {shlex.quote(str(PLUGIN))}; [[ ${{_comps[kswitch]}} == _kswitch_complete ]] && "
-              "function compadd() { offered+=(\"$@\"); }; words=(kswitch ''); CURRENT=2; "
-              "_kswitch_complete && (( ${offered[(Ie)restore]} && ${offered[(Ie)--env]} "
-              "&& ${offered[(Ie)alpha]} )); offered=(); words=(kswitch current --); CURRENT=3; "
-              "_kswitch_complete && (( ${offered[(Ie)--get-config-name]} && ${offered[(Ie)--get-context]}"
+              f"source {shlex.quote(str(PLUGIN))}; [[ ${{_comps[kubenav]}} == _kubenav_complete ]] && "
+              "function compadd() { offered+=(\"$@\"); }; words=(kubenav ''); CURRENT=2; "
+              "_kubenav_complete && (( ${offered[(Ie)restore]} && ${offered[(Ie)--env]} "
+              "&& ${offered[(Ie)alpha]} )); offered=(); words=(kubenav current --); CURRENT=3; "
+              "_kubenav_complete && (( ${offered[(Ie)--get-config-name]} && ${offered[(Ie)--get-context]}"
               " && ${offered[(Ie)--get-user]} && ${offered[(Ie)--get-cluster]} )))", pane=alpha)
     complete = "".join(f"{entry}\n{name}\n" for name, entry in
                        sorted(ids.items(), key=lambda item: item[1])).encode()
@@ -318,7 +320,7 @@ def tui_shared(s):
     candidate, _ = exec_fixture(s, "candidate file.yaml", "first-context", "second-context")
     original = candidate.read_bytes()
     command = s.start(("tui",))
-    s.wait(pane, "Context library", "1/1 contexts", "Seed", screen=True)
+    s.wait(pane, "KubeNav", "Context library", "1/1 contexts", "Seed", screen=True)
     s.keys(pane, "Enter")
     s.wait(pane, "Context details", "seed-context", "fixture-cluster", screen=True)
     dismiss_message(s, pane)
@@ -383,7 +385,8 @@ def tui_shared(s):
     s.wait(pane, "global default; switch it before deleting", screen=True)
     dismiss_message(s, pane)
     s.keys(pane, "p")
-    s.wait(pane, "external authentication required", "Enter / Esc Close", screen=True)
+    s.wait(pane, "K8S VERSION", "IDENTITY", "REVIEW API", "external authentication required",
+           "Enter / Esc Close", screen=True)
     dismiss_message(s, pane)
     s.cli("show", lab_id, expected=("external authentication required",))
     s.check(not marker.exists(), "TUI 探测仅记录需要外部认证，不执行程序")
@@ -438,17 +441,19 @@ class ProbeAPI(BaseHTTPRequestHandler):
 
     def do_GET(self):
         label = self.record("/version")
-        self.respond(200, {"gitVersion": "v1.27.10" if label == "legacy" else "v1.35.7"})
+        self.respond(200, {"gitVersion": "v1.27.10" if label in ("legacy", "unsupported") else "v1.35.7"})
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-        beta = self.path == REVIEW_BETA_PATH
-        expected = {**REVIEW, "apiVersion": "authentication.k8s.io/v1beta1"} if beta else REVIEW
-        label = self.record(REVIEW_BETA_PATH if beta else REVIEW_PATH, json.loads(body) == expected and
+        version = {REVIEW_PATH: "v1", REVIEW_BETA_PATH: "v1beta1",
+                   REVIEW_ALPHA_PATH: "v1alpha1"}.get(self.path)
+        expected = {**REVIEW, "apiVersion": f"authentication.k8s.io/{version}"}
+        label = self.record(self.path, version is not None and json.loads(body) == expected and
                             self.headers.get("Content-Type") == "application/json")
         if label == "slow":
             time.sleep(1.8)
-        if label == "unsupported" or (label == "legacy" and not beta):
+        if (label == "unsupported" or (label == "legacy" and version != "v1beta1") or
+                (label == "alpha-only" and version != "v1alpha1")):
             self.respond(404, {"kind": "Status"})
             return
         if label == "bad-response":
@@ -508,8 +513,9 @@ def probe_cases(s, api, cluster):
         s.check(requests == expected,
                 f"核对回环版本、身份检查的请求路径和协议（{len(expected)} 条）")
 
-    version = "K8s version: v1.35.7"
-    s.command(("probe", "--timeout", "1s", allowed), expected=("available", version))
+    version = "v1.35.7"
+    s.command(("probe", "--timeout", "1s", allowed),
+              expected=("NAME", "K8S VERSION", "IDENTITY", "REVIEW API", "available", version, "v1:201"))
     verify_requests(0, "allowed")
     s.cli("use", allowed)
     begin = request_count()
@@ -519,9 +525,14 @@ def probe_cases(s, api, cluster):
     output = s.command(("probe", "--all", "--timeout", "700ms"), code=1,
                        expected=("available", "authentication failed", "permission denied",
                                  "TLS error", "timeout", version))
+    lines = [line for line in output.splitlines() if "│" in line]
+    s.check(len(lines) >= 2 and [cell.strip() for cell in lines[0].split("│")[1:-1]] ==
+            ["NAME", "K8S VERSION", "IDENTITY", "REVIEW API"] and
+            sum(line.startswith("╞") for line in output.splitlines()) == 1,
+            "批量探测使用一个盒框表头")
     for label, status in (("allowed", "available"), ("denied", "authentication failed"),
                           ("forbidden", "permission denied"), ("slow", "timeout"), ("tls", "TLS error")):
-        s.check(any(line.startswith(f"{label} (") and status in line for line in output.splitlines()),
+        s.check(any(line.split("│")[1].strip() == label and status in line for line in lines[1:]),
                 f"批量输出中 {label} 分类为 {status}")
     verify_requests(begin, "allowed", "denied", "forbidden", "slow")
     begin = request_count()
@@ -542,30 +553,33 @@ def probe_cases(s, api, cluster):
               expected=("Saved 1 entries.",))
     s.cli("show", allowed, expected=("not probed", "refreshed"), absent=("v1.35.7",))
     verify_requests(begin)
-    for label, status, retry in (
-        ("legacy", "available", True),
-        ("unsupported", "identity review API unavailable", True),
-        ("bad-response", "invalid identity review response", False),
-        ("server-error", "identity review server error", False),
+    for label, status, reviews, detail in (
+        ("legacy", "available", [REVIEW_PATH, REVIEW_BETA_PATH], "v1:404 → v1beta1:201"),
+        ("alpha-only", "available", [REVIEW_PATH, REVIEW_BETA_PATH, REVIEW_ALPHA_PATH],
+         "v1:404 → v1beta1:404 → v1alpha1:201"),
+        ("unsupported", "identity review API unavailable", [REVIEW_PATH, REVIEW_BETA_PATH, REVIEW_ALPHA_PATH],
+         "v1:404 → v1beta1:404 → v1alpha1:404"),
+        ("bad-response", "invalid identity review response", [REVIEW_PATH], "v1:201"),
+        ("server-error", "identity review server error", [REVIEW_PATH], "v1:503"),
     ):
         import_file(s, fixture(s.root / f"{label}.yaml", label, server=server, cluster=cluster,
                                auth={"token": f"{SECRET}-{label}"}))
         begin = request_count()
-        success = label == "legacy"
-        expected = (status, "K8s version: v1.27.10" if success else version,
-                    *(() if success else (f"kswitch: probe failed: {status}",)))
+        success = status == "available"
+        expected = (status, "v1.27.10" if label in ("legacy", "unsupported") else version, detail,
+                    *(() if success else (f"kubenav: probe failed: {status}",)))
         s.command(("probe", label), code=0 if success else 1, expected=expected)
         with api.lock:
             requests = api.requests[begin:].copy()
-        s.check([row[2] for row in requests if row[1] == "POST"] ==
-                ([REVIEW_PATH, REVIEW_BETA_PATH] if retry else [REVIEW_PATH]) and
+        s.check([row[2] for row in requests if row[1] == "POST"] == reviews and
                 sum(row[2] == "/version" for row in requests) == 1 and
                 all(row[0] == label and row[3] for row in requests),
                 f"{label} 的探测路径、回退顺序和请求版本正确")
     s.cli("use", "unsupported")
     s.language("zh-CN")
-    result = s.cli("probe", code=1)
-    s.check(result.stderr.decode().strip() == "kswitch: 探测未通过：身份检查接口不可用",
+    result = s.cli("probe", code=1, expected=("名称", "Kubernetes 版本", "身份检查", "检查接口",
+                                             "v1.27.10", "v1:404 → v1beta1:404 → v1alpha1:404"))
+    s.check(result.stderr.decode().strip() == "kubenav: 探测未通过：身份检查接口不可用",
             "当前配置探测的标准错误给出中文失败原因")
     s.cli("ls", "--status", "身份检查接口不可用", expected=("unsupported",), absent=("legacy",))
 
@@ -672,7 +686,7 @@ def backup_restore(s):
     dismiss_message(s, pane)
     s.keys(pane, "q")
     s.finish(command)
-    env = {"KSWITCH_HOME": str(recovered)}
+    env = {"KUBENAV_HOME": str(recovered)}
     s.check(s.config_files(recovered) == files and entry_id(s, "Seed", env) == seed,
             "恢复目录保留 ID 及逐字节相同 YAML")
     s.cli("show", seed, env=env, expected=("archive note", "Core", "backup,lab",
@@ -688,21 +702,28 @@ def historical_cli_protocol(s):
     for label in ("first", "second"):
         import_file(s, fixture(s.root / f"{label}.yaml", f"{label}-context"), binary=s.baseline)
     first = entry_id(s, "first")
+    s.check(entry_id(s, "first", {"KUBENAV_HOME": "", "KSWITCH_HOME": str(s.library)}) == first,
+            "当前版通过旧环境变量读取同一个条目")
     s.cli("use", "first", binary=s.baseline)
     cases = [
-        (("-e", first), 0, None, {}, True),
-        (("use", "--env", "second"), 0, None, {"_KSWITCH_ZSH_WRAPPER": "1"}, True),
-        (("__complete",), 0, None, {}, True),
-        (("current", "--prompt"), 0, None, {}, True),
-        (("use", "missing"), 1, None, {}, False),
-        (("rm", "second"), 2, b"n\n", {}, False),
+        (("-e", first), 0, None, {}),
+        (("use", "--env", "second"), 0, None, {"_KSWITCH_ZSH_WRAPPER": "1"}),
+        (("__complete",), 0, None, {}),
+        (("current", "--prompt"), 0, None, {}),
+        (("use", "missing"), 1, None, {}),
+        (("rm", "second"), 2, b"n\n", {}),
     ]
     before = s.config_files()
-    for args, code, stdin, env, compare_bytes in cases:
+    for args, code, stdin, env in cases:
         old = s.cli(*args, binary=s.baseline, code=code, stdin=stdin, env=env)
         new = s.cli(*args, code=code, stdin=stdin, env=env)
-        if compare_bytes:
+        if code == 0:
             s.check(old.stdout == new.stdout and old.stderr == new.stderr == b"",
                     f"旧版和当前版的 {args[0]} 协议逐字节一致")
+        else:
+            preview, prefix, diagnostic = old.stderr.rpartition(b"kswitch: ")
+            s.check(old.stdout == new.stdout and prefix and
+                    new.stderr == preview + b"kubenav: " + diagnostic,
+                    f"{args[0]} 的失败输出仅改变命令名前缀")
     s.check(s.config_files() == before and s.default.readlink() == managed(s, first),
             "旧库读取和取消操作不改变条目或原默认")

@@ -128,7 +128,7 @@ func TestCobraCommandsPreserveSyntaxErrorsAndStreams(t *testing.T) {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			var out, stderr bytes.Buffer
 			if code := Execute(args, strings.NewReader(""), &out, &stderr); code != 1 ||
-				out.Len() != 0 || stderr.String() != "kswitch: "+flagSyntax.Error()+"\n" {
+				out.Len() != 0 || stderr.String() != "kubenav: "+flagSyntax.Error()+"\n" {
 				t.Errorf("exit %d, stdout %q, stderr %q", code, &out, &stderr)
 			}
 		})

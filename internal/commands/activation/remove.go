@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/hzhq1255/kswitch/internal/catalog"
-	"github.com/hzhq1255/kswitch/internal/library"
-	"github.com/hzhq1255/kswitch/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/managed"
 )
 
 type Reference struct {

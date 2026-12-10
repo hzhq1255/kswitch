@@ -4,8 +4,8 @@ package managed
 import (
 	"errors"
 
-	"github.com/hzhq1255/kswitch/internal/catalog"
-	"github.com/hzhq1255/kswitch/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
 type entryLister interface {

@@ -9,8 +9,9 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kswitch/internal/catalog"
-	"github.com/hzhq1255/kswitch/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/rivo/tview"
 )
 
 func TestSwitchMenuShowsNamesWithoutFullIDs(t *testing.T) {
@@ -117,6 +118,9 @@ func TestPickerRendersCompactListAndUpdatesDetails(t *testing.T) {
 		t.Fatalf("选择器未画出移动前后的画面: %d 帧, err=%v", len(frames), err)
 	}
 	first, last := frames[0], frames[len(frames)-1]
+	if !strings.Contains(first, "Select: "+rows[0].Name) || !strings.Contains(last, "Select: "+rows[1].Name) {
+		t.Errorf("绿色确认提示未随选择更新:\n%s\n%s", first, last)
+	}
 	if !strings.Contains(first, rows[0].Name) || !strings.Contains(first, rows[9].Name) ||
 		strings.Contains(first, rows[10].Name) || strings.Contains(first, rows[0].ID) {
 		t.Errorf("初始列表应显示前十个名称，不显示完整 ID:\n%s", first)
@@ -129,6 +133,37 @@ func TestPickerRendersCompactListAndUpdatesDetails(t *testing.T) {
 	if err != nil || got.ID != rows[10].ID {
 		t.Errorf("PgDn 应前进一个可见页: ID=%q, err=%v", got.ID, err)
 	}
+}
+
+func TestPickerStylesOnlyHighlightedRowBrightly(t *testing.T) {
+	screen := tcell.NewSimulationScreen("UTF-8")
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer screen.Fini()
+	screen.SetSize(40, 12)
+	rows := []directory.Item{
+		{Entry: catalog.Entry{Name: "alpha", Group: "west"}},
+		{Entry: catalog.Entry{Name: "beta", Group: "east"}},
+	}
+	a := app{lang: english}
+	view := selectorView{Box: tview.NewBox(), lang: english, rows: rows, labels: a.choiceLabels(rows)}
+	view.SetRect(0, 0, 40, 12)
+	view.filter("")
+	view.Draw(screen)
+	assertCell := func(x, y int, wantRune rune, wantColor tcell.Color, wantAttr tcell.AttrMask) {
+		t.Helper()
+		r, _, style, _ := screen.GetContent(x, y)
+		fg, _, attr := style.Decompose()
+		if r != wantRune || fg != wantColor || attr != wantAttr {
+			t.Errorf("(%d, %d) 得到 %q %v %v，期望 %q %v %v", x, y, r, fg, attr, wantRune, wantColor, wantAttr)
+		}
+	}
+	assertCell(2, 2, '›', tcell.ColorLime, tcell.AttrBold)
+	assertCell(5, 2, 'a', tcell.ColorRed, tcell.AttrBold)
+	assertCell(14, 2, 'w', tcell.ColorAqua, tcell.AttrNone)
+	assertCell(5, 3, 'b', tcell.ColorAqua, tcell.AttrDim)
+	assertCell(0, 4, 'S', tcell.ColorLime, tcell.AttrBold)
 }
 
 func pickerKey(key tcell.Key) tcell.Event {

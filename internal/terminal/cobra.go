@@ -39,7 +39,7 @@ func (a app) executeCobra(args []string) error {
 
 func (a app) cobraRoot() *cobra.Command {
 	root := &cobra.Command{
-		Use:               "kswitch",
+		Use:               "kubenav",
 		SilenceErrors:     true,
 		SilenceUsage:      true,
 		CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true},
@@ -99,16 +99,16 @@ func flagCommand(use, short string, define func(*flag.FlagSet) func([]string) er
 
 func writeCLIHelp(out io.Writer, lang language, root *cobra.Command) {
 	t := lang.text
-	fmt.Fprintln(out, t("KSwitch manages standalone Kubernetes contexts."))
+	fmt.Fprintln(out, t("KubeNav manages standalone Kubernetes contexts."))
 	fmt.Fprintln(out)
-	fmt.Fprintf(out, "  kswitch %s  %s\n", t("[NAME|ID]"), t("Search and switch the global default"))
+	fmt.Fprintf(out, "  %s %s  %s\n", root.Name(), t("[NAME|ID]"), t("Search and switch the global default"))
 	for _, cmd := range root.Commands() {
-		fmt.Fprintf(out, "  kswitch %-24s %s\n", cmd.Name()+t(strings.TrimPrefix(cmd.Use, cmd.Name())), t(cmd.Short))
+		fmt.Fprintf(out, "  %s %-24s %s\n", root.Name(), cmd.Name()+t(strings.TrimPrefix(cmd.Use, cmd.Name())), t(cmd.Short))
 		cmd.Flags().VisitAll(func(f *pflag.Flag) {
 			fmt.Fprintf(out, "    %-24s %s\n", strings.Join(flagNames(f), ", "), t(f.Usage))
 		})
 	}
-	fmt.Fprintf(out, "\n  %s\n", t(`Set "language" (zh-CN, en or auto) in ~/.config/kswitch/config.json.`))
+	fmt.Fprintf(out, "\n  %s\n", t(`Set "language" (zh-CN, en or auto) in ~/.config/kswitch/config.json (or $XDG_CONFIG_HOME/kswitch/config.json).`))
 }
 
 func flagNames(f *pflag.Flag) []string {

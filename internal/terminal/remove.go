@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/hzhq1255/kswitch/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
 	"github.com/spf13/cobra"
 )
 

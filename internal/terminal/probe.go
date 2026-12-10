@@ -6,11 +6,13 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
-	"github.com/hzhq1255/kswitch/internal/catalog"
-	"github.com/hzhq1255/kswitch/internal/commands/directory"
-	"github.com/hzhq1255/kswitch/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/kube"
 	"github.com/spf13/cobra"
 )
 
@@ -47,7 +49,7 @@ func (a app) probeItem(ctx context.Context, item directory.Item, timeout time.Du
 func (a app) probeCurrent(timeout time.Duration) error {
 	report, err := a.observation.ProbeCurrent(context.Background(), os.Getenv("KUBECONFIG"), timeout)
 	if report.Status != "" {
-		a.probeLine(report.Name, report.ID, report.Result)
+		a.writeProbeTable([]probeRow{{name: report.Name, id: report.ID, result: report.Result, err: err}})
 	}
 	if err != nil {
 		return err
@@ -71,8 +73,8 @@ func (a app) probeAll(ctx context.Context, timeout time.Duration) error {
 
 func (a app) probeEntries(ctx context.Context, targets []catalog.Entry, timeout time.Duration) error {
 	var firstFailure error
-	var completed int
 	var cancelled error
+	rows := make([]probeRow, 0, len(targets))
 	for _, item := range targets {
 		if err := ctx.Err(); err != nil {
 			cancelled = err
@@ -83,21 +85,17 @@ func (a app) probeEntries(ctx context.Context, targets []catalog.Entry, timeout 
 			cancelled = err
 			break
 		}
-		if err != nil {
-			fmt.Fprintf(a.out, "%s (%s): %s\n", display(item.Name), item.ID, display(a.lang.text(err.Error())))
-		} else {
-			a.probeLine(item.Name, item.ID, result)
-			if result.Status != kube.Available {
-				err = a.probeStatusError(result.Status)
-			}
+		rows = append(rows, probeRow{name: item.Name, id: item.ID, result: result, err: err})
+		if err == nil && result.Status != kube.Available {
+			err = a.probeStatusError(result.Status)
 		}
 		if firstFailure == nil {
 			firstFailure = err
 		}
-		completed++
 	}
+	a.writeProbeTable(rows)
 	if cancelled != nil {
-		if completed == 0 {
+		if len(rows) == 0 {
 			return cancelled
 		}
 		fmt.Fprintln(a.out, a.lang.text("Probe canceled; completed results were kept."))
@@ -115,14 +113,53 @@ func (a app) probeStatusError(status string) error {
 	return fmt.Errorf(a.lang.text("probe failed: %s"), a.lang.text(status))
 }
 
-func (a app) probeLine(name, id string, result kube.Result) {
-	fmt.Fprint(a.out, display(name))
-	if id != "" {
-		fmt.Fprintf(a.out, " (%s)", id)
+type probeRow struct {
+	name, id string
+	result   kube.Result
+	err      error
+}
+
+func (a app) writeProbeTable(rows []probeRow) {
+	if len(rows) == 0 {
+		return
 	}
-	version := result.Version
-	if version == "" {
-		version = a.lang.text("not obtained")
+	headings := a.lang.text("NAME\tK8S VERSION\tIDENTITY\tREVIEW API")
+	lines := make([][]string, 0, len(rows))
+	names := make(map[string]int, len(rows))
+	for _, row := range rows {
+		names[probeCell(row.name)]++
 	}
-	fmt.Fprintf(a.out, a.lang.text(": %s | K8s version: %s\n"), a.lang.text(result.Status), version)
+	for _, row := range rows {
+		name := probeCell(row.name)
+		if names[name] > 1 && row.id != "" {
+			name += " (" + display(row.id) + ")"
+		}
+		identity := a.lang.text(row.result.Status)
+		if row.err != nil {
+			identity = a.lang.localize(row.err).Error()
+		}
+		lines = append(lines, []string{
+			name, probeCell(row.result.Version), probeCell(identity), probeCell(probeReviewSummary(row.result.ReviewAttempts)),
+		})
+	}
+	writeBoxTable(a.out, strings.Split(headings, "\t"), lines)
+}
+
+func probeCell(value string) string {
+	if value == "" {
+		return "—"
+	}
+	return display(value)
+}
+
+func probeReviewSummary(attempts []kube.ReviewAttempt) string {
+	parts := make([]string, 0, len(attempts))
+	for _, attempt := range attempts {
+		status := "—"
+		if attempt.HTTPStatus != 0 {
+			status = strconv.Itoa(attempt.HTTPStatus)
+		}
+		parts = append(parts, attempt.Version+":"+status)
+	}
+	return strings.Join(parts, " → ")
 }

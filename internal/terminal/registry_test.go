@@ -18,7 +18,7 @@ func TestRootCommandRouting(t *testing.T) {
 	entry := entries(t, env.store)[0]
 
 	help := invoke(t, "", "help")
-	for _, part := range []string{"kswitch import", "--context", "repeatable", "kswitch probe", "--timeout"} {
+	for _, part := range []string{"KubeNav", "kubenav import", "--context", "repeatable", "kubenav probe", "--timeout", "$XDG_CONFIG_HOME/kswitch/config.json"} {
 		if !strings.Contains(help, part) {
 			t.Errorf("help missing %q: %q", part, help)
 		}

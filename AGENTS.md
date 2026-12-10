@@ -1,10 +1,10 @@
-# KSwitch 开发指南
+# KubeNav 开发指南
 
 适用于整个仓库。对外行为先看 [README](README.md)，修改前阅读[架构设计](docs/architecture.md)和[编码规则](docs/coding-rules.md)。`.agents/specs/` 保存工作项的需求、方案和验收记录；长期架构与编码约定维护在 `docs/`。
 
 ## 修改代码
 
-- `cmd/kswitch` 只保留 `main.go`。`internal/terminal` 负责 CLI/TUI 适配、注册和组装；按命令职责组织 `internal/commands`，相关命令可同包。独立规则或有多个调用方的能力可单独成包，不要求对应子命令。
+- `cmd/kubenav` 只保留 `main.go`。`internal/terminal` 负责 CLI/TUI 适配、注册和组装；按命令职责组织 `internal/commands`，相关命令可同包。独立规则或有多个调用方的能力可单独成包，不要求对应子命令。
 - CLI 和 TUI 复用同一用例；新交互用结构化数据，别借用 CLI 参数或输出。需要用户确认的操作先预览，确认后在锁内复核写入条件。
 - 跨模块的业务调用走 Go 接口，调用方只依赖所需能力；具体实现不作为用例接口返回，预览和结果用值类型。
 - 核心切换在 Go 内完成，不依赖 zsh 插件。shell 适配器只应用二进制返回的会话值，并提供补全和提示符。

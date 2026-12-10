@@ -7,10 +7,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
-	"text/tabwriter"
 
-	"github.com/hzhq1255/kswitch/internal/commands/directory"
-	"github.com/rivo/tview"
+	"github.com/hzhq1255/kubenav/internal/commands/directory"
 	"github.com/spf13/cobra"
 )
 
@@ -26,43 +24,21 @@ func (a app) list(query, group, probeStatus string) error {
 func (a app) table(rows []directory.Item) {
 	tr := a.lang.text
 	headings := tr("ID\tNAME\tGROUP\tTAGS\tAPI SERVER\tK8S VERSION (LAST)\tPROBE (LAST)\tCONTEXT\tUSER\tNAMESPACE")
-	lines := [][]string{strings.Split(headings, "\t")}
+	columns := append([]string{tr("CURRENT")}, strings.Split(headings, "\t")...)
+	defaultID := a.environment.DefaultID()
+	lines := make([][]string, 0, len(rows))
 	for _, item := range rows {
 		version := item.Probe.Version
 		if version == "" {
 			version = "—"
 		}
 		lines = append(lines, []string{
-			item.ID, display(item.Name), display(item.Group), display(strings.Join(item.Tags, ",")),
+			currentMark(item.ID, defaultID), item.ID, display(item.Name), display(item.Group), display(strings.Join(item.Tags, ",")),
 			display(item.Server), display(version), display(tr(item.Status())), display(item.Context),
 			display(item.User), display(item.Namespace),
 		})
 	}
-	if a.lang == simplifiedChinese {
-		writeWideTable(a.out, lines)
-		return
-	}
-	w := tabwriter.NewWriter(a.out, 0, 2, 2, ' ', 0)
-	for _, line := range lines {
-		fmt.Fprintln(w, strings.Join(line, "\t"))
-	}
-	w.Flush()
-}
-
-func writeWideTable(out io.Writer, lines [][]string) {
-	cellWidth := func(value string) int { return tview.TaggedStringWidth(tview.Escape(value)) }
-	widths := make([]int, len(lines[0])-1)
-	for _, line := range lines {
-		for i := range widths {
-			widths[i] = max(widths[i], cellWidth(line[i]))
-		}
-	}
-	for _, line := range lines {
-		for i, width := range widths {
-			fmt.Fprint(out, line[i], strings.Repeat(" ", width-cellWidth(line[i])+2))
-		}
-		fmt.Fprintln(out, line[len(widths)])
-	}
+	writeBoxTable(a.out, columns, lines)
 }
 
 func (a app) choose(query string) (directory.Item, error) {

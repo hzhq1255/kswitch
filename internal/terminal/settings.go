@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/hzhq1255/kswitch/internal/library"
-	"github.com/hzhq1255/kswitch/internal/localfs"
+	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/localfs"
 )
 
 const defaultSettings = "{\n  \"language\": \"zh-CN\"\n}\n"

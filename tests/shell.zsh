@@ -2,27 +2,42 @@
 set -eu
 
 binary=${1:A}
-plugin=${0:A:h:h}/kswitch.plugin.zsh
-sandbox=$(mktemp -d "${TMPDIR:-/tmp}/kswitch-shell.XXXXXXXX")
+plugin=${0:A:h:h}/kubenav.plugin.zsh
+sandbox=$(mktemp -d "${TMPDIR:-/tmp}/kubenav-shell.XXXXXXXX")
 trap '
     [[ -z ${alpha_pid-} ]] || kill "$alpha_pid" 2>/dev/null || true
     [[ -z ${beta_pid-} ]] || kill "$beta_pid" 2>/dev/null || true
     rm -rf -- "$sandbox"
 ' EXIT
-export HOME="$sandbox/home" KSWITCH_HOME="$sandbox/library with spaces"
+export HOME="$sandbox/home" KUBENAV_HOME="$sandbox/library with spaces"
+export KSWITCH_HOME="$sandbox/unused legacy library"
 export XDG_CONFIG_HOME="$sandbox/english"
 export PATH="${binary:h}:$PATH"
-unset KUBECONFIG
+unset KUBECONFIG _KSWITCH_ZSH_WRAPPER
 mkdir -m 700 "$HOME" "$HOME/.kube"
 mkdir -p -m 700 "$XDG_CONFIG_HOME/kswitch"
 print -r -- '{"language":"en"}' > "$XDG_CONFIG_HOME/kswitch/config.json"
 source "$plugin"
-zsh -fc '
+(( ! $+functions[kswitch] && ! $+aliases[kswitch] ))
+zsh -fic '
+    set -eu
+    # 模拟先加载的旧插件，保留它的命令、补全和提示符钩子。
+    function kswitch() { print -r -- legacy; }
+    function _get_current_kswtich_cluster_function() { kswitch; }
+    function _legacy_complete() { return 0; }
+    function _sync_kube_context() { return 0; }
+    autoload -Uz add-zsh-hook
+    add-zsh-hook precmd _sync_kube_context
     autoload -Uz compinit
     # 保留补全审计，忽略不安全项，避免在无终端时请求确认。
     compinit -D -i
+    compdef _legacy_complete kswitch
     source "$1"
-    [[ ${_comps[kswitch]} == _kswitch_complete ]]
+    [[ ${_comps[kubenav]} == _kubenav_complete && ${_comps[kswitch]} == _legacy_complete ]]
+    [[ $(kswitch) == legacy && $(_get_current_kswtich_cluster_function) == legacy ]]
+    legacy_hook=${precmd_functions[(Ie)_sync_kube_context]}
+    kubenav_hook=${precmd_functions[(Ie)_kubenav_prompt]}
+    (( legacy_hook && legacy_hook < kubenav_hook ))
 ' completion "$plugin"
 
 for name in global alpha beta; do
@@ -40,7 +55,7 @@ contexts:
 - name: context-$name
   context: {cluster: cluster, user: operator, namespace: ns-$name}
 EOF
-    print -r -- y | kswitch import --no-edit "$sandbox/$name.yaml"
+    print -r -- y | kubenav import --no-edit "$sandbox/$name.yaml"
 done
 
 # 验证插件从二进制取命令和选项，而非维护第二张静态表。
@@ -48,24 +63,24 @@ done
     typeset -a offered=()
     function compadd() { offered+=("$@"); }
     function _files() { offered+=("file-completion"); }
-    words=(kswitch '')
+    words=(kubenav '')
     CURRENT=2
-    _kswitch_complete
+    _kubenav_complete
     (( ${offered[(Ie)restore]} && ${offered[(Ie)--env]} && ${offered[(Ie)alpha]} ))
     offered=()
-    words=(kswitch import '')
+    words=(kubenav import '')
     CURRENT=3
-    _kswitch_complete
+    _kubenav_complete
     (( ${offered[(Ie)--context]} && ${offered[(Ie)--description]} && ${offered[(Ie)file-completion]} ))
     offered=()
-    words=(kswitch current --)
-    _kswitch_complete
+    words=(kubenav current --)
+    _kubenav_complete
     (( ${offered[(Ie)--get-config-name]} && ${offered[(Ie)--get-context]} &&
        ${offered[(Ie)--get-user]} && ${offered[(Ie)--get-cluster]} ))
 )
 
 cp "$sandbox/global.yaml" "$HOME/.kube/config"
-if kswitch global; then
+if kubenav global; then
     print -u2 -- "switch unexpectedly overwrote a regular file"
     exit 1
 fi
@@ -73,12 +88,12 @@ fi
 cmp -s "$sandbox/global.yaml" "$HOME/.kube/config"
 mv "$HOME/.kube/config" "$HOME/.kube/config.original"
 
-kswitch global
+kubenav global
 [[ -z ${KUBECONFIG-} && -L "$HOME/.kube/config" ]]
-[[ $(kswitch current --get-config-name) == global ]]
-[[ $(kswitch current --get-context) == context-global ]]
-[[ $(kswitch current --get-user) == operator ]]
-[[ $(kswitch current --get-cluster) == cluster ]]
+[[ $(kubenav current --get-config-name) == global ]]
+[[ $(kubenav current --get-context) == context-global ]]
+[[ $(kubenav current --get-user) == operator ]]
+[[ $(kubenav current --get-cluster) == cluster ]]
 initial=$(readlink "$HOME/.kube/config")
 
 mkfifo "$sandbox/ready-alpha" "$sandbox/go-alpha" "$sandbox/ready-beta" "$sandbox/go-beta"
@@ -88,19 +103,21 @@ for name in alpha beta; do
         source "$1"
         if [[ $2 == alpha ]]; then
             export XDG_CONFIG_HOME="$3/chinese"
-            kswitch -e "$2" > "$3/switch-$2" || { print error > "$3/ready-$2"; exit 1; }
+            kubenav -e "$2" > "$3/switch-$2" || { print error > "$3/ready-$2"; exit 1; }
         else
-            kswitch use --env "$2" > "$3/switch-$2" || { print error > "$3/ready-$2"; exit 1; }
+            kubenav use --env "$2" > "$3/switch-$2" || { print error > "$3/ready-$2"; exit 1; }
         fi
         target=$KUBECONFIG
         print ready > "$3/ready-$2"
         read -r _ < "$3/go-$2"
         [[ $KUBECONFIG == "$target" && -f "$target" ]]
-        result=$(kswitch current)
+        result=$(kubenav current)
         [[ $result == *"Context: context-$2"* || $result == *"上下文：context-$2"* ]]
-        _kswitch_prompt
+        _kubenav_prompt
         [[ $KUBE_PS1_CLUSTER == "$2" && $KUBE_PS1_CONTEXT == "context-$2" && $KUBE_PS1_NAMESPACE == "ns-$2" ]]
-        if kswitch -e nonexistent; then exit 1; fi
+        [[ $KUBE_PS1_CLUSTER_FUNCTION == _kubenav_cluster &&
+           $($KUBE_PS1_CLUSTER_FUNCTION) == "$2" && $(_get_current_kswtich_cluster_function) == "$2" ]]
+        if kubenav -e nonexistent; then exit 1; fi
         [[ $KUBECONFIG == "$target" ]]
     ' session "$plugin" "$name" "$sandbox" &
     if [[ $name == alpha ]]; then alpha_pid=$!; else beta_pid=$!; fi
@@ -112,12 +129,12 @@ if [[ $alpha_status == ready && $beta_status == ready ]]; then
     grep -q '^已切换当前会话：' "$sandbox/switch-alpha"
     grep -q '^Switched (env): ' "$sandbox/switch-beta"
     [[ $(readlink "$HOME/.kube/config") == "$initial" && -z ${KUBECONFIG-} ]]
-    kswitch use beta
-    kswitch use global
-    beta_id=$(kswitch ls beta | awk 'NR == 2 {print $1}')
-    print -r -- "$beta_id" | kswitch
-    [[ $(kswitch current) == *"Context: context-beta"* ]]
-    kswitch use global
+    kubenav use beta
+    kubenav use global
+    beta_id=$(kubenav ls beta | awk 'NR == 2 {print $1}')
+    print -r -- "$beta_id" | kubenav
+    [[ $(kubenav current) == *"Context: context-beta"* ]]
+    kubenav use global
 else
     print -u2 -- "a session-local switch failed"
 fi
@@ -127,6 +144,7 @@ wait "$alpha_pid"
 wait "$beta_pid"
 unset alpha_pid beta_pid
 [[ -z ${KUBECONFIG-} && $(readlink "$HOME/.kube/config") == "$initial" ]]
-configs=("$KSWITCH_HOME"/configs/*.yaml)
+[[ ! -e "$KSWITCH_HOME" ]]
+configs=("$KUBENAV_HOME"/configs/*.yaml)
 (( ${#configs} == 3 ))
-print -r -- "PASS: completion, regular-file guard, legacy selectors, two concurrent zsh -e shells, prompt, and stable file count"
+print -r -- "PASS: completion, legacy plugin coexistence, regular-file guard, legacy selectors, two concurrent zsh -e shells, prompt, and stable file count"

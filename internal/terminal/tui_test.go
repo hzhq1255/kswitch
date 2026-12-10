@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/hzhq1255/kubenav/internal/library"
 	"github.com/rivo/tview"
 )
 
@@ -129,7 +129,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	put(t, source, data+"- name: another\n  context: {cluster: cluster, user: operator}\n")
 
 	d, quit := startTestUI(t, testApp(env, english))
-	d.expect("KSwitch", "Actions", "Selected context", "bootstrap")
+	d.expect("KubeNav", "Actions", "Selected context", "bootstrap")
 
 	// 从侧栏打开导入，选择来源，再用方向键和空格选择上下文；全程不输入命令。
 	d.press(tcell.KeyLeft, tcell.KeyDown, tcell.KeyEnter)
@@ -175,7 +175,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 	d.expect("Done.", "Renamed")
 	d.press(tcell.KeyEscape)
 	d.typeText("p")
-	d.expect("K8s version: v1.34.0")
+	d.expect("NAME", "K8S VERSION", "IDENTITY", "REVIEW API", "v1.34.0", "v1:201")
 	d.press(tcell.KeyEscape)
 	d.typeText("u")
 	d.expect("Global default: Renamed")
@@ -232,7 +232,7 @@ func TestFullscreenTUIAndCLIShareManagementOperations(t *testing.T) {
 
 	d.ui.screen.QueueUpdate(func() { d.screen.SetSize(55, 18) })
 	d.post(tcell.NewEventResize(55, 18))
-	d.expect("KSwitch", "Selected context", "bootstrap")
+	d.expect("KubeNav", "Selected context", "bootstrap")
 	quit()
 
 	original := invoke(t, "", "ls")

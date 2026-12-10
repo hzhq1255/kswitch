@@ -8,8 +8,39 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/hzhq1255/kubenav/internal/library"
 )
+
+func TestLibraryRootKeepsExistingPaths(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	defaultRoot := filepath.Join(home, ".config", "kswitch")
+	xdg := filepath.Join(home, "xdg")
+	xdgRoot := filepath.Join(xdg, "kswitch")
+	legacy := filepath.Join(home, "legacy-library")
+	override := filepath.Join(home, "new-library")
+
+	for _, tc := range []struct {
+		name, xdgHome, kubenavHome, kswitchHome string
+		wantConfig, wantLibrary                 string
+	}{
+		{name: "home default", wantConfig: defaultRoot, wantLibrary: defaultRoot},
+		{name: "XDG default", xdgHome: xdg, wantConfig: xdgRoot, wantLibrary: xdgRoot},
+		{name: "legacy override", xdgHome: xdg, kswitchHome: legacy, wantConfig: xdgRoot, wantLibrary: legacy},
+		{name: "new override", kubenavHome: override, wantConfig: defaultRoot, wantLibrary: override},
+		{name: "new override takes precedence", kubenavHome: override, kswitchHome: legacy, wantConfig: defaultRoot, wantLibrary: override},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", tc.xdgHome)
+			t.Setenv("KUBENAV_HOME", tc.kubenavHome)
+			t.Setenv("KSWITCH_HOME", tc.kswitchHome)
+			_, configRoot, libraryRoot, err := paths()
+			if err != nil || configRoot != tc.wantConfig || libraryRoot != tc.wantLibrary {
+				t.Fatalf("paths = (config %q, library %q, %v), want (config %q, library %q)", configRoot, libraryRoot, err, tc.wantConfig, tc.wantLibrary)
+			}
+		})
+	}
+}
 
 func TestConcurrentSettingsInitialization(t *testing.T) {
 	root := filepath.Join(t.TempDir(), ".config", "kswitch")
@@ -50,7 +81,9 @@ func TestSettingsUseXDGAndKeepExistingFiles(t *testing.T) {
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("shell completion created settings: %v", err)
 	}
-	if out := invoke(t, "", "help"); !strings.Contains(out, "查看实际生效的配置") || strings.Contains(out, "--lang") {
+	if out := invoke(t, "", "help"); !strings.Contains(out, "查看实际生效的配置") ||
+		!strings.Contains(out, "在 ~/.config/kswitch/config.json（或 $XDG_CONFIG_HOME/kswitch/config.json）中设置 language") ||
+		strings.Contains(out, "--lang") {
 		t.Fatalf("unexpected help:\n%s", out)
 	}
 	assertUnchanged := func(want string) {
@@ -79,7 +112,7 @@ func TestSettingsUseXDGAndKeepExistingFiles(t *testing.T) {
 		assertUnchanged(malformed)
 	}
 	if _, err := os.Lstat(filepath.Join(env.root, library.SettingsFilename)); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("KSWITCH_HOME unexpectedly contains preferences: %v", err)
+		t.Fatalf("KUBENAV_HOME unexpectedly contains preferences: %v", err)
 	}
 }
 

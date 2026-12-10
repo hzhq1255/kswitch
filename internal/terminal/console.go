@@ -10,12 +10,12 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/hzhq1255/kswitch/internal/catalog"
-	"github.com/hzhq1255/kswitch/internal/commands/activation"
-	"github.com/hzhq1255/kswitch/internal/commands/directory"
-	"github.com/hzhq1255/kswitch/internal/commands/importconfig"
-	"github.com/hzhq1255/kswitch/internal/commands/probe"
-	"github.com/hzhq1255/kswitch/internal/commands/transfer"
+	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/commands/probe"
+	"github.com/hzhq1255/kubenav/internal/commands/transfer"
 )
 
 var errCancelled = errors.New("cancelled")
@@ -87,7 +87,7 @@ func Execute(args []string, in io.Reader, out, stderr io.Writer) int {
 	if err == nil {
 		return 0
 	}
-	fmt.Fprintln(stderr, "kswitch:", display(err.Error()))
+	fmt.Fprintln(stderr, "kubenav:", display(err.Error()))
 	if errors.Is(err, errCancelled) {
 		return 2
 	}
@@ -103,11 +103,15 @@ func paths() (home, configRoot, root string, err error) {
 	if configHome == "" {
 		configHome = filepath.Join(home, ".config")
 	}
+	// 保留旧目录，已有配置库与语言设置无需迁移。
 	configRoot, err = filepath.Abs(filepath.Join(configHome, "kswitch"))
 	if err != nil {
 		return "", "", "", err
 	}
-	root = os.Getenv("KSWITCH_HOME")
+	root = os.Getenv("KUBENAV_HOME")
+	if root == "" {
+		root = os.Getenv("KSWITCH_HOME")
+	}
 	if root == "" {
 		root = configRoot
 	}

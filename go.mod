@@ -1,4 +1,4 @@
-module github.com/hzhq1255/kswitch
+module github.com/hzhq1255/kubenav
 
 go 1.25.0
 

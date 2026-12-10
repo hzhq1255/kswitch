@@ -1,4 +1,4 @@
-// Package catalog 定义 KSwitch 的受管上下文和目录规则，不依赖 kubeconfig 解析、存储或界面。
+// Package catalog 定义 KubeNav 的受管上下文和目录规则，不依赖 kubeconfig 解析、存储或界面。
 package catalog
 
 import (

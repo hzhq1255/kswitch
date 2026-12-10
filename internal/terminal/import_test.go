@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/hzhq1255/kswitch/internal/catalog"
-	"github.com/hzhq1255/kswitch/internal/kube"
-	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/library"
 )
 
 type sandbox struct {
@@ -30,7 +30,8 @@ func isolate(t *testing.T) sandbox {
 	}
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", "")
-	t.Setenv("KSWITCH_HOME", root)
+	t.Setenv("KUBENAV_HOME", root)
+	t.Setenv("KSWITCH_HOME", "")
 	t.Setenv("KUBECONFIG", "")
 	settingsPath := filepath.Join(home, ".config", "kswitch", library.SettingsFilename)
 	put(t, settingsPath, `{"language":"en"}`)

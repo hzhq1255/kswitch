@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kswitch/internal/catalog"
-	"github.com/hzhq1255/kswitch/internal/kube"
-	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/library"
 )
 
 func TestProbePersistsManagedResultsAndListStaysOffline(t *testing.T) {
@@ -203,7 +203,7 @@ func TestSymlinkParentTraversalDoesNotAssignManagedIdentity(t *testing.T) {
 
 func TestGlobalAndLibraryLocksDoNotCollide(t *testing.T) {
 	env := isolate(t)
-	t.Setenv("KSWITCH_HOME", filepath.Join(env.home, ".kswitch-default"))
+	t.Setenv("KUBENAV_HOME", filepath.Join(env.home, ".kswitch-default"))
 	source := filepath.Join(env.home, "source")
 	put(t, source, config("https://guards.example.invalid", "test-only"))
 	invoke(t, "y\n", "import", "--no-edit", source)

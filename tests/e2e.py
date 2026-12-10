@@ -105,10 +105,10 @@ def prepare_binary(scratch, explicit, summary):
     cached = run_process([go, "env", "GOCACHE", "GOMODCACHE"], env=host, cwd=ROOT)
     require(cached.returncode == 0, "无法读取 Go 缓存位置")
     cache, modules = os.fsdecode(cached.stdout).splitlines()
-    path = scratch / "kswitch"
+    path = scratch / "kubenav"
     env.update(PATH=host["PATH"], GOENV="off", GOTOOLCHAIN="local", GOCACHE=cache,
                GOMODCACHE=modules, GOPROXY="off", GOSUMDB="off", CGO_ENABLED="1")
-    result = run_process([go, "build", "-mod=readonly", "-o", str(path), "./cmd/kswitch"],
+    result = run_process([go, "build", "-mod=readonly", "-o", str(path), "./cmd/kubenav"],
                          env=env, cwd=ROOT, timeout=180)
     require(result.returncode == 0, f"离线构建失败（退出 {result.returncode}）；检查依赖缓存及 C 编译器")
     summary["binary"] = binary_record(path, "worktree")
@@ -129,9 +129,9 @@ class Sandbox:
         require(len(os.fsencode(self.socket)) < 104, "临时目录过长，无法创建 tmux socket；请使用较短的 TMPDIR")
         for directory in (self.default.parent, self.settings.parent, self.bin_dir):
             directory.mkdir(parents=True)
-        (self.bin_dir / "kswitch").symlink_to(binary)
+        (self.bin_dir / "kubenav").symlink_to(binary)
         self.env = minimal_env(self.home)
-        self.env.update(SHELL=zsh, TMPDIR=str(root), KSWITCH_HOME=str(self.library),
+        self.env.update(SHELL=zsh, TMPDIR=str(root), KUBENAV_HOME=str(self.library),
                         XDG_CONFIG_HOME=str(self.xdg), PATH=f"{self.bin_dir}:{os.defpath}")
         self.language("en")
         self.serial = 0
@@ -151,8 +151,11 @@ class Sandbox:
                 ((library or self.library) / "configs").glob("*.yaml")}
 
     def cli(self, *args, code=0, stdin=None, binary=None, env=None, expected=(), absent=()):
+        process_env = {**self.env, **(env or {})}
+        if binary is not None and binary == self.baseline:
+            process_env["KSWITCH_HOME"] = process_env.pop("KUBENAV_HOME")
         result = run_process([str(binary or self.binary), *map(str, args)],
-                             cwd=self.root, env={**self.env, **(env or {})}, stdin=stdin)
+                             cwd=self.root, env=process_env, stdin=stdin)
         self.check(result.returncode == code,
                    f"CLI {args[0]} 退出 {result.returncode}（预期 {code}）")
         self.match(result.stdout.decode("utf-8", "replace") +
@@ -215,8 +218,8 @@ class Sandbox:
         self.serial += 1
         serial = self.serial
         if not isinstance(args, str):
-            label = f"kswitch {args[0]}" if args else "kswitch（裸命令）"
-            args = shlex.join(["kswitch", *map(str, args)])
+            label = f"kubenav {args[0]}" if args else "kubenav（裸命令）"
+            args = shlex.join(["kubenav", *map(str, args)])
         else:
             label = "场景内 zsh 检查"
         self.note(f"tmux [{pane}] 执行：{label}")

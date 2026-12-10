@@ -1,6 +1,6 @@
 package library
 
-import "github.com/hzhq1255/kswitch/internal/catalog"
+import "github.com/hzhq1255/kubenav/internal/catalog"
 
 // Transaction 只在库锁回调内有效，不向用例暴露数据库或事务日志。
 type Transaction interface {

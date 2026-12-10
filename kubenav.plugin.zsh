@@ -1,8 +1,8 @@
 # 业务操作由二进制完成，只有此函数能修改调用方的 shell 环境。
-function kswitch() {
+function kubenav() {
     local target message
     if [[ ${1-} == -e || ${1-} == --env || ( ${1-} == use && ( ${2-} == -e || ${2-} == --env ) ) ]]; then
-        target=$(_KSWITCH_ZSH_WRAPPER=1 command kswitch "$@") || return $?
+        target=$(_KSWITCH_ZSH_WRAPPER=1 command kubenav "$@") || return $?
         if [[ $target == "KSWITCH-ENV "*$'\n'* ]]; then
             message=${target%%$'\n'*}
             message=${message#KSWITCH-ENV }
@@ -15,40 +15,46 @@ function kswitch() {
         print -r -- "$message"
         return 0
     fi
-    command kswitch "$@"
+    command kubenav "$@"
 }
 
-function _kswitch_prompt() {
+function _kubenav_prompt() {
     local result
     local -a fields
-    if ! result=$(command kswitch current --prompt 2>/dev/null); then
+    if ! result=$(command kubenav current --prompt 2>/dev/null); then
         unset KUBE_PS1_CLUSTER KUBE_PS1_CONTEXT KUBE_PS1_NAMESPACE
         return 0
     fi
     fields=("${(@f)result}")
-    export KUBE_PS1_CLUSTER_FUNCTION="_get_current_kswtich_cluster_function"
+    export KUBE_PS1_CLUSTER_FUNCTION="_kubenav_cluster"
     export KUBE_PS1_CLUSTER="${fields[1]}"
     export KUBE_PS1_CONTEXT="${fields[2]}"
     export KUBE_PS1_NAMESPACE="${fields[3]}"
 }
 
-# 保留已有 kube-ps1 配置可能引用的函数名。
-function _get_current_kswtich_cluster_function() {
+function _kubenav_cluster() {
     local result
     local -a fields
-    result=$(command kswitch current --prompt 2>/dev/null) || return 0
+    result=$(command kubenav current --prompt 2>/dev/null) || return 0
     fields=("${(@f)result}")
     print -r -- "${fields[1]}"
 }
 
-function _kswitch_complete() {
+# 兼容已有 kube-ps1 配置，保留旧插件自行定义的同名函数。
+if (( ! $+functions[_get_current_kswtich_cluster_function] )); then
+    function _get_current_kswtich_cluster_function() {
+        _kubenav_cluster "$@"
+    }
+fi
+
+function _kubenav_complete() {
     local -a commands candidates options
     if (( CURRENT == 2 )); then
-        commands=("${(@f)$(command kswitch __command_metadata commands 2>/dev/null)}")
-        options=("${(@f)$(command kswitch __command_metadata flags use 2>/dev/null)}")
+        commands=("${(@f)$(command kubenav __command_metadata commands 2>/dev/null)}")
+        options=("${(@f)$(command kubenav __command_metadata flags use 2>/dev/null)}")
         compadd -- "${commands[@]}" "${options[@]}"
     else
-        options=("${(@f)$(command kswitch __command_metadata flags "${words[2]}" 2>/dev/null)}")
+        options=("${(@f)$(command kubenav __command_metadata flags "${words[2]}" 2>/dev/null)}")
         (( $#options )) && compadd -- "${options[@]}"
     fi
     case "${words[2]}" in
@@ -68,15 +74,14 @@ function _kswitch_complete() {
             (( CURRENT > 2 )) && return
             ;;
     esac
-    candidates=("${(@f)$(command kswitch __complete 2>/dev/null)}")
+    candidates=("${(@f)$(command kubenav __complete 2>/dev/null)}")
     compadd -- "${candidates[@]}"
 }
 
 autoload -Uz add-zsh-hook
 if [[ -o interactive ]]; then
-    add-zsh-hook -d precmd _sync_kube_context
-    add-zsh-hook precmd _kswitch_prompt
+    add-zsh-hook precmd _kubenav_prompt
 fi
 if (( $+functions[compdef] )); then
-    compdef _kswitch_complete kswitch
+    compdef _kubenav_complete kubenav
 fi

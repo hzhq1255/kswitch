@@ -8,11 +8,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/hzhq1255/kswitch/internal/catalog"
-	"github.com/hzhq1255/kswitch/internal/kube"
-	"github.com/hzhq1255/kswitch/internal/library"
-	"github.com/hzhq1255/kswitch/internal/localfs"
-	"github.com/hzhq1255/kswitch/internal/managed"
+	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/localfs"
+	"github.com/hzhq1255/kubenav/internal/managed"
 	api "k8s.io/client-go/tools/clientcmd/api"
 )
 

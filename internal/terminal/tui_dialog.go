@@ -8,9 +8,11 @@ import (
 	"strings"
 
 	"github.com/gdamore/tcell/v2"
-	"github.com/hzhq1255/kswitch/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/catalog"
 	"github.com/rivo/tview"
 )
+
+const dialogWidth = 86
 
 // centeredDialog 每次重绘时都把弹窗限制在当前终端的尺寸内。
 type centeredDialog struct {
@@ -30,7 +32,7 @@ func (u *terminalUI) dialog(title string, content tview.Primitive, height int, k
 	frame.SetBorder(true).SetTitle(" " + tview.Escape(display(u.backend.lang.text(title))) + " ").SetBorderColor(tuiAccent)
 	frame.SetBorderPadding(0, 0, 1, 1)
 	u.dialogKey = key
-	u.pages.AddPage("dialog", centeredDialog{frame, 86, height}, true, true)
+	u.pages.AddPage("dialog", centeredDialog{frame, dialogWidth, height}, true, true)
 	u.screen.SetFocus(frame)
 }
 
@@ -298,10 +300,11 @@ func (u *terminalUI) editMetadata(context string, metadata *catalog.Metadata, va
 }
 
 func (u *terminalUI) run(title string, operation func(app) error) {
+	_, _, width, _ := u.pages.GetRect()
 	u.runTask(title, func() (string, error) {
 		var output bytes.Buffer
 		a := u.backend
-		a.out = &output
+		a.out = tableOutput{Writer: &output, width: min(width, dialogWidth) - 4}
 		a.terminal = false // TUI 已接管终端，不能再启动独立选择器。
 		a.console = console{
 			out:          &output,

@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hzhq1255/kswitch/internal/kube"
+	"github.com/hzhq1255/kubenav/internal/kube"
 )
 
 type language uint8

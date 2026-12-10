@@ -6,11 +6,11 @@ import (
 	"io"
 	"os"
 
-	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/hzhq1255/kubenav/internal/library"
 	"golang.org/x/term"
 )
 
-var flagSyntax = errors.New("invalid arguments; see 'kswitch help'")
+var flagSyntax = errors.New("invalid arguments; see 'kubenav help'")
 
 func isTerminal(stream any) bool {
 	file, ok := stream.(*os.File)

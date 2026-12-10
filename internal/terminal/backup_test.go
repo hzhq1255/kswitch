@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kswitch/internal/backup"
-	"github.com/hzhq1255/kswitch/internal/catalog"
-	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/library"
 )
 
 func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
@@ -109,7 +109,7 @@ func TestBackupRestoreIsolationValidationAndModes(t *testing.T) {
 					t.Fatalf("cancelled restore changed settings-only target: %v, %v", items, err)
 				}
 			case "empty-initialized":
-				t.Setenv("KSWITCH_HOME", root)
+				t.Setenv("KUBENAV_HOME", root)
 				invoke(t, "y\n", "import", "--no-edit", path)
 				t.Setenv("KUBECONFIG", "")
 				invoke(t, "y\n", "rm", "source")

@@ -1,9 +1,9 @@
 package transfer
 
 import (
-	"github.com/hzhq1255/kswitch/internal/backup"
-	"github.com/hzhq1255/kswitch/internal/library"
-	"github.com/hzhq1255/kswitch/internal/localfs"
+	"github.com/hzhq1255/kubenav/internal/backup"
+	"github.com/hzhq1255/kubenav/internal/library"
+	"github.com/hzhq1255/kubenav/internal/localfs"
 )
 
 type Backup interface {

@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hzhq1255/kswitch/internal/catalog"
-	"github.com/hzhq1255/kswitch/internal/commands/activation"
-	"github.com/hzhq1255/kswitch/internal/commands/directory"
-	"github.com/hzhq1255/kswitch/internal/commands/importconfig"
-	"github.com/hzhq1255/kswitch/internal/commands/probe"
-	"github.com/hzhq1255/kswitch/internal/library"
+	"github.com/hzhq1255/kubenav/internal/catalog"
+	"github.com/hzhq1255/kubenav/internal/commands/activation"
+	"github.com/hzhq1255/kubenav/internal/commands/directory"
+	"github.com/hzhq1255/kubenav/internal/commands/importconfig"
+	"github.com/hzhq1255/kubenav/internal/commands/probe"
+	"github.com/hzhq1255/kubenav/internal/library"
 )
 
 func TestManagedContextMismatchCannotBeUsedAsAnEntry(t *testing.T) {
