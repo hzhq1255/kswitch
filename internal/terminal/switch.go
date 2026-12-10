@@ -52,6 +52,7 @@ const (
 	currentContext    currentOutput = "get-context"
 	currentUser       currentOutput = "get-user"
 	currentCluster    currentOutput = "get-cluster"
+	currentNamespace  currentOutput = "get-namespace"
 )
 
 var currentFields = [...]struct {
@@ -62,6 +63,7 @@ var currentFields = [...]struct {
 	{currentContext, "Print only the effective context name"},
 	{currentUser, "Print only the kubeconfig user name"},
 	{currentCluster, "Print only the kubeconfig cluster name"},
+	{currentNamespace, "Print only the effective namespace"},
 }
 
 func currentMode(args []string) (currentOutput, bool) {
@@ -120,6 +122,11 @@ func (a app) current(mode currentOutput) error {
 			value = details.User
 		case currentCluster:
 			value = details.Cluster
+		case currentNamespace:
+			value = details.Namespace
+			if value == "" {
+				value = "default"
+			}
 		}
 		_, err := fmt.Fprintln(a.out, display(value))
 		return err

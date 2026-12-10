@@ -36,6 +36,7 @@ kubenav current --get-config-name     # 只输出配置名称
 kubenav current --get-context         # 只输出 context 名称
 kubenav current --get-user            # 只输出 kubeconfig 的用户引用名
 kubenav current --get-cluster         # 只输出 kubeconfig 的集群引用名
+kubenav current --get-namespace       # 只输出当前命名空间（未设置时为 default）
 kubenav ns                            # 切换当前生效条目的命名空间
 kubenav ns team-a                     # 直接切换到指定命名空间
 kubenav ls --group dev west           # 按分组过滤，再搜索名称、分组或标签
@@ -46,7 +47,7 @@ kubenav tui                           # 打开全屏终端管理界面
 
 切换选择器的标题会标明「全局默认」或「当前会话」，列表带表头：宽终端显示名称、分组、标签、API 地址、上下文、用户引用和命名空间等列，`*` 标记全局默认；中等宽度自动减少列，窄终端为「名称 / API 地址」两列并在下方显示详情。拖动窗口会随尺寸实时切换布局。直接输入可按名称、地址、标签、上下文等任一显示列筛选；按 `↑` / `↓` 移动、`Enter` 确认、`Esc` 取消。非交互输入仍使用编号菜单。完整 ID 可从 `ls` 获取并传给脚本，不在切换列表中显示。
 
-`current --get-*` 每次只接受一个选项，成功时输出一行，不带字段标签。`--get-config-name` 对受管配置返回条目名称，对库外配置返回 context 名称。当前 context 未配置用户时，`--get-user` 输出空行；它不会向集群查询实际身份。
+`current --get-*` 每次只接受一个选项，成功时输出一行，不带字段标签。`--get-config-name` 对受管配置返回条目名称，对库外配置返回 context 名称。当前 context 未配置用户时，`--get-user` 输出空行；它不会向集群查询实际身份。`--get-namespace` 在未设置命名空间时输出 `default`，适合直接用于提示符。
 
 首次运行时，KubeNav 会在 `~/.config/kswitch/config.json`（有 `XDG_CONFIG_HOME` 时在其 `kswitch` 子目录）生成默认设置。为了兼容已安装的 Go 版，此目录名不随命令改名：
 

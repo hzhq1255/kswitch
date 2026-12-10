@@ -76,7 +76,8 @@ done
     words=(kubenav current --)
     _kubenav_complete
     (( ${offered[(Ie)--get-config-name]} && ${offered[(Ie)--get-context]} &&
-       ${offered[(Ie)--get-user]} && ${offered[(Ie)--get-cluster]} ))
+       ${offered[(Ie)--get-user]} && ${offered[(Ie)--get-cluster]} &&
+       ${offered[(Ie)--get-namespace]} ))
     offered=()
     words=(kubenav ns '')
     CURRENT=3
@@ -99,6 +100,7 @@ kubenav global
 [[ $(kubenav current --get-context) == context-global ]]
 [[ $(kubenav current --get-user) == operator ]]
 [[ $(kubenav current --get-cluster) == cluster ]]
+[[ $(kubenav current --get-namespace) == ns-global ]]
 initial=$(readlink "$HOME/.kube/config")
 
 mkfifo "$sandbox/ready-alpha" "$sandbox/go-alpha" "$sandbox/ready-beta" "$sandbox/go-beta"

@@ -63,6 +63,7 @@ var zhCN = map[string]string{
 	"Print only the effective context name":                 "只输出当前 context 名称",
 	"Print only the kubeconfig user name":                   "只输出 kubeconfig 用户引用名",
 	"Print only the kubeconfig cluster name":                "只输出 kubeconfig 集群引用名",
+	"Print only the effective namespace":                    "只输出当前命名空间",
 	"List, search and filter managed contexts":              "列出、搜索并筛选受管上下文",
 	"Show config details":                                   "查看详情",
 	"Edit management info":                                  "编辑管理信息",

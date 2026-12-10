@@ -92,6 +92,7 @@ func TestCurrentGettersUseEffectiveConfig(t *testing.T) {
 		{"--get-context", "shared\n"},
 		{"--get-user", "\n"},
 		{"--get-cluster", "cluster\n"},
+		{"--get-namespace", "team\n"},
 	} {
 		t.Run(tc.flag, func(t *testing.T) {
 			var out, stderr bytes.Buffer
