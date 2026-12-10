@@ -51,14 +51,21 @@ def import_file(s, path, *flags, binary=None):
           absent=(SECRET,))
 
 
+def script_entries(s, env=None):
+    """机器协议：__complete 输出成对的 ID/名称，供脚本定位条目，顺序即库内顺序。"""
+    output = s.cli("__complete", env=env, absent=(SECRET,)).stdout.decode()
+    lines = output.splitlines()
+    s.check(len(lines) % 2 == 0, "条目补全输出成对的 ID 与名称")
+    return list(zip(lines[0::2], lines[1::2]))  # [(id, name), ...]
+
+
 def entry_id(s, name, env=None):
-    output = s.cli("show", name, env=env, absent=(SECRET,)).stdout.decode()
-    # 盒框表格把完整 ID 放在第一行；选项要求能用这个值定位。
-    row = next((re.split(r"│|\s+", line) for line in output.splitlines()
-                if re.search(r"[0-9a-f]{20,}", line)), [])
-    found = next((cell.strip() for cell in row
-                  if re.fullmatch(r"[0-9a-f]{20,}", cell.strip())), None)
-    s.check(found is not None, "详情提供可定位的完整 ID")
+    matches = [entry for entry, label in script_entries(s, env) if label == name]
+    s.check(len(matches) == 1, f"机器协议恰好查到一条 {name}（实际 {len(matches)} 条）")
+    found = matches[0]
+    s.check(re.fullmatch(r"[0-9a-f]{32}", found) is not None, "ID 为 32 位十六进制")
+    s.check(found in s.cli("show", name, env=env, absent=(SECRET,)).stdout.decode(),
+            "人读详情也展示同一 ID，便于复制")
     return found
 
 
