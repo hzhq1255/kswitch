@@ -125,8 +125,8 @@ var probeStatusNames = []string{"not probed", kube.Available, kube.Authenticatio
 
 func (l language) canonicalProbeStatus(value string) string {
 	if l == simplifiedChinese {
-		// 继续接受旧版 ls --status 的中文值。
-		if value == "可用" {
+		// 继续接受改名前的旧中文状态值，避免旧脚本失效。
+		if value == "服务可用" {
 			return kube.Available
 		}
 		for _, status := range probeStatusNames {
