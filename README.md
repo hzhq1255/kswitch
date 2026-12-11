@@ -124,6 +124,10 @@ KUBENAV_HOME="$HOME/.config/kubenav-recovered" kubenav ls
 
 导入和恢复均不会切换默认环境。回退时重新启用旧插件，恢复此前记下的默认软链目标或普通文件，并还原各终端原有的 `KUBECONFIG`。旧 `config-*` 不会被迁移流程移动或删除。
 
+## 版本与发布
+
+当前版本与变更记录见 [CHANGELOG.md](CHANGELOG.md)。版本判定、发布流程和自动化边界见[版本与发布规范](docs/release.md)：行为变化先记入 `[Unreleased]`，`main` 通过 CI 后推送 `vX.Y.Z` 附注标签，工作流会构建四平台产物并从更新日志生成发布说明。
+
 ## 本地验证
 
 ```sh
@@ -135,6 +139,16 @@ zsh -f tests/shell.zsh "$PWD/kubenav"
 ```
 
 测试使用临时目录、测试凭据、回环 HTTP/TLS 服务和模拟 SSH。GitHub Actions 在 Ubuntu 和 macOS 上构建并运行同一套离线测试。
+
+## 智能体技能
+
+`skills/kubenav/` 存放供 AI 编码代理使用的操作说明和评测用例：
+
+- `SKILL.md`：命令作用域（全局默认 vs `-e` 会话）、机器可读协议、`ns` 与 `probe` 的语义、导入/备份约束和排障路径。
+- `evals/evals.json`：用于回归该说明的评测提示与验收点。
+- `workspace/`：历次评测的回答、打分脚本、通过率对比和评审页，已脱敏并随仓库版本化。
+
+这个技能**不会**自动安装到个人环境。按所用代理的约定把它加入技能搜索路径，或直接让代理阅读 `skills/kubenav/SKILL.md`。修改命令、选项、机器协议（`__complete`、`current --prompt`、`current --get-*`）或安全边界时，同步更新该技能，否则代理会按旧行为给建议。
 
 ## 开发指南
 

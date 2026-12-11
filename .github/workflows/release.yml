@@ -68,10 +68,24 @@ jobs:
         run: |
           cd dist
           sha256sum *.tar.gz > checksums.txt
+      - name: Release notes from CHANGELOG
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          awk -v version="$version" '
+            $0 ~ "^## \\[" version "\\]" { inside = 1; next }
+            inside && /^## \[/ { exit }
+            inside { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "CHANGELOG.md 缺少 [$version] 段落" >&2
+            exit 1
+          fi
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" dist/*.tar.gz dist/checksums.txt \
-            --title "KubeNav $TAG" --generate-notes --verify-tag
+            --title "KubeNav $TAG" --notes-file notes.md --verify-tag

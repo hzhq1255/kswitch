@@ -264,7 +264,7 @@ p 探测     P 探测全部     b 备份           r 恢复
 	"NAME\tK8S VERSION\tSTATUS\tIDENTITY\tREVIEW API": "名称\tKubernetes 版本\t状态\t身份检查\t检查接口",
 
 	"not probed":                       "未探测",
-	"available":                        "服务可用",
+	"available":                        "可用",
 	"authentication failed":            "认证失败",
 	"permission denied":                "权限不足",
 	"TLS error":                        "TLS 错误",

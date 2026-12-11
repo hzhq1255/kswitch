@@ -415,7 +415,7 @@ func TestChineseTUILocalizesWorkflowAndPreservesData(t *testing.T) {
 	d.expect("已保存 1 个条目", "研发", "未探测")
 	d.press(tcell.KeyEscape)
 	d.typeText("s")
-	d.expect("按探测状态筛选", "全部状态", "未探测", "服务可用", "认证失败",
+	d.expect("按探测状态筛选", "全部状态", "未探测", "可用", "认证失败",
 		"服务响应无效", "服务返回意外 HTTP 状态", "身份检查接口不可用")
 	d.press(tcell.KeyDown, tcell.KeyEnter)
 	d.expect("1/1 个环境", "探测：未探测", "Backup")

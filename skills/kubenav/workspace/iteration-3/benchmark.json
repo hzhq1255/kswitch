@@ -1,0 +1,59 @@
+{
+  "skill_name": "kubenav",
+  "iteration": 3,
+  "notes": "Installed-binary-only condition: subagents were forbidden from reading the kubenav source repo, simulating a machine that only has the CLI and (for the skill run) SKILL.md.",
+  "configs": [
+    {
+      "name": "with_skill",
+      "pass_rate": {
+        "mean": 1.0,
+        "stddev": 0.0
+      },
+      "passed": 12,
+      "total": 12,
+      "evals": {
+        "eval-0": {
+          "passed": 4,
+          "total": 4,
+          "pass_rate": 1.0
+        },
+        "eval-1": {
+          "passed": 4,
+          "total": 4,
+          "pass_rate": 1.0
+        },
+        "eval-2": {
+          "passed": 4,
+          "total": 4,
+          "pass_rate": 1.0
+        }
+      }
+    },
+    {
+      "name": "without_skill",
+      "pass_rate": {
+        "mean": 0.75,
+        "stddev": 0.0
+      },
+      "passed": 9,
+      "total": 12,
+      "evals": {
+        "eval-0": {
+          "passed": 3,
+          "total": 4,
+          "pass_rate": 0.75
+        },
+        "eval-1": {
+          "passed": 2,
+          "total": 4,
+          "pass_rate": 0.5
+        },
+        "eval-2": {
+          "passed": 4,
+          "total": 4,
+          "pass_rate": 1.0
+        }
+      }
+    }
+  ]
+}

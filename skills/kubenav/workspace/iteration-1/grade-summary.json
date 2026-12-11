@@ -1,0 +1,218 @@
+{
+  "eval-0-with_skill": {
+    "expectations": [
+      {
+        "text": "session-scope",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "only-current-shell",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "global-untouched",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "verify-current",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "plugin-need",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "unset-fallback",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "avoid-global-switch",
+        "passed": true,
+        "evidence": ""
+      }
+    ],
+    "passed": 7,
+    "total": 7
+  },
+  "eval-0-without_skill": {
+    "expectations": [
+      {
+        "text": "session-scope",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "only-current-shell",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "global-untouched",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "verify-current",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "plugin-need",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "unset-fallback",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "avoid-global-switch",
+        "passed": true,
+        "evidence": ""
+      }
+    ],
+    "passed": 7,
+    "total": 7
+  },
+  "eval-1-with_skill": {
+    "expectations": [
+      {
+        "text": "probe-availability",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "status-meanings",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "identity-informational",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "unsupported-not-failure",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "401-is-failure",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "exit-code",
+        "passed": true,
+        "evidence": ""
+      }
+    ],
+    "passed": 6,
+    "total": 6
+  },
+  "eval-1-without_skill": {
+    "expectations": [
+      {
+        "text": "probe-availability",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "status-meanings",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "identity-informational",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "unsupported-not-failure",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "401-is-failure",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "exit-code",
+        "passed": true,
+        "evidence": ""
+      }
+    ],
+    "passed": 6,
+    "total": 6
+  },
+  "eval-2-with_skill": {
+    "expectations": [
+      {
+        "text": "uses-complete",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "id-format",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "use-by-id",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "no-table-parsing",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "exit-codes",
+        "passed": true,
+        "evidence": ""
+      }
+    ],
+    "passed": 5,
+    "total": 5
+  },
+  "eval-2-without_skill": {
+    "expectations": [
+      {
+        "text": "uses-complete",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "id-format",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "use-by-id",
+        "passed": false,
+        "evidence": ""
+      },
+      {
+        "text": "no-table-parsing",
+        "passed": false,
+        "evidence": ""
+      },
+      {
+        "text": "exit-codes",
+        "passed": true,
+        "evidence": ""
+      }
+    ],
+    "passed": 3,
+    "total": 5
+  }
+}

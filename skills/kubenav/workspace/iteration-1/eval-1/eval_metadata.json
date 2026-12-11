@@ -1,0 +1,6 @@
+{
+  "eval_id": 1,
+  "eval_name": "probe-meaning",
+  "prompt": "帮我看下 kubectl 现在生效的配置能不能连上集群，前面有个同事说这个集群可能不通。用 kubenav 检查的话输出会是什么含义？",
+  "assertions": []
+}

@@ -1,0 +1,6 @@
+{
+  "eval_id": 2,
+  "eval_name": "global-switch-shadowed",
+  "prompt": "我用 kubenav use 把全局默认切到了新集群，但同一个 tmux 里另一个 pane 的 kubectl 还是连老集群。为什么？怎么让它切过来？",
+  "assertions": []
+}

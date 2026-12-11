@@ -1,0 +1,6 @@
+{
+  "eval_id": 0,
+  "eval_name": "namespace-session-trap",
+  "prompt": "我只想在这个终端里把 namespace 换成 team-a，不要影响我其他终端和以后新开的终端。kubenav ns team-a 能做到吗？如果不能，帮我设计一个可行的做法。",
+  "assertions": []
+}

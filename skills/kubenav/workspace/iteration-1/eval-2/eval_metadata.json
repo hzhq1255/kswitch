@@ -1,0 +1,6 @@
+{
+  "eval_id": 2,
+  "eval_name": "machine-readable-ids",
+  "prompt": "我想写个脚本列出 KubeNav 里所有条目的 ID 和名称，并且按 ID 精确切换默认环境，要求输出稳定不会被表格样式影响。",
+  "assertions": []
+}
