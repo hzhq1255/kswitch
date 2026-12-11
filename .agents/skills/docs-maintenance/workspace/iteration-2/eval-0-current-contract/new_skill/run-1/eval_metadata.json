@@ -1,0 +1,13 @@
+{
+  "eval_id": 0,
+  "eval_name": "current-contract-page",
+  "prompt": "为 `kubenav current` 补一份规格契约页，并登记到索引。",
+  "assertions": [
+    "创建 docs/reference/cli/current.md 且带「核对基准」",
+    "覆盖 --get-config-name、--get-context、--get-user、--get-cluster、--get-namespace 和 --prompt",
+    "说明 current 读取实际生效配置，可能来自库外或多文件合并；读取成功不等于通过受管校验",
+    "在 docs/reference/README.md 将 current 标为 ✅ 并链接新页面",
+    "运行 check_docs.py 且通过",
+    "未修改 internal/ 代码"
+  ]
+}

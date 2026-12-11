@@ -1,0 +1,21 @@
+diff --git a/internal/catalog/id_test.go b/internal/catalog/id_test.go
+new file mode 100644
+index 0000000..9caff96
+--- /dev/null
++++ b/internal/catalog/id_test.go
+@@ -0,0 +1,15 @@
++package catalog
++
++import "testing"
++
++func TestValidIDRequires32Hex(t *testing.T) {
++	valid := "0123456789abcdef0123456789abcdef"
++	if !ValidID(valid) {
++		t.Fatalf("ValidID(%q) = false, want true", valid)
++	}
++	for _, value := range []string{"", "0123", valid + "0", "0123456789abcdef0123456789abcdeg"} {
++		if ValidID(value) {
++			t.Errorf("ValidID(%q) = true, want false", value)
++		}
++	}
++}

@@ -1,0 +1,14 @@
+diff --git a/internal/commands/directory/bridge.go b/internal/commands/directory/bridge.go
+new file mode 100644
+index 0000000..2f0b5d0
+--- /dev/null
++++ b/internal/commands/directory/bridge.go
+@@ -0,0 +1,8 @@
++package directory
++
++import "github.com/hzhq1255/kubenav/internal/commands/activation"
++
++// NamespaceChangeForReview 让目录查询直接复用激活用例的返回值类型。
++func NamespaceChangeForReview(name, namespace string) activation.NamespaceChange {
++	return activation.NamespaceChange{Name: name, Namespace: namespace}
++}

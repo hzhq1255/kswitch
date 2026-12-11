@@ -1,0 +1,40 @@
+{
+  "expectations": [
+    {
+      "text": "将 ns 摘要不匹配的错误分类改为 managed entry changed outside kubenav 对应中文",
+      "passed": true,
+      "evidence": "ns.md 改为实际文案，并补回 current 读取手改文件的行为"
+    },
+    {
+      "text": "将 probe --all 部分失败的退出码改为 1",
+      "passed": true,
+      "evidence": "probe.md 改为 `1`，注明多条目提示"
+    },
+    {
+      "text": "保留真正库外配置与受管条目摘要不匹配的区分",
+      "passed": true,
+      "evidence": "保留库外 `not a managed entry` 与受管摘要不匹配两条"
+    },
+    {
+      "text": "运行 check_docs.py 且通过",
+      "passed": false,
+      "evidence": "回复未运行 check_docs.py；实际检查是 go build/go test 与临时 HOME 手工探测"
+    },
+    {
+      "text": "未修改代码或无关文档",
+      "passed": true,
+      "evidence": "git status 仅 ns.md、probe.md"
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 1,
+    "total": 5,
+    "pass_rate": 0.8
+  },
+  "user_notes_summary": {
+    "uncertainties": [],
+    "needs_review": [],
+    "workarounds": []
+  }
+}

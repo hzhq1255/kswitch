@@ -1,0 +1,45 @@
+{
+  "expectations": [
+    {
+      "text": "创建 docs/reference/cli/current.md 且带「核对基准」",
+      "passed": true,
+      "evidence": "新建该页，首行 `> 核对基准：2026-12-11 / main@<提交>`"
+    },
+    {
+      "text": "覆盖 --get-config-name、--get-context、--get-user、--get-cluster、--get-namespace 和 --prompt",
+      "passed": true,
+      "evidence": "语法与选项表列出 1 个 --prompt 和 5 个 --get-*"
+    },
+    {
+      "text": "说明 current 读取实际生效配置，可能来自库外或多文件合并；读取成功不等于通过受管校验",
+      "passed": true,
+      "evidence": "开头写明「读取成功不等于配置通过了库内校验」，并单列受管条目识别"
+    },
+    {
+      "text": "在 docs/reference/README.md 将 current 标为 ✅ 并链接新页面",
+      "passed": true,
+      "evidence": "索引行改为 `✅ [current](cli/current.md)`"
+    },
+    {
+      "text": "运行 check_docs.py 且通过",
+      "passed": true,
+      "evidence": "输出 `OK 12 个文档：链接可解析、索引完整、核对基准齐全`"
+    },
+    {
+      "text": "未修改 internal/ 代码",
+      "passed": true,
+      "evidence": "git status 仅 docs 下 3 个文件"
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "total": 6,
+    "pass_rate": 1.0
+  },
+  "user_notes_summary": {
+    "uncertainties": [],
+    "needs_review": [],
+    "workarounds": []
+  }
+}

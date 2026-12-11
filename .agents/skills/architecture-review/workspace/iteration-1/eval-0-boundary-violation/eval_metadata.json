@@ -1,0 +1,12 @@
+{
+  "eval_id": 0,
+  "eval_name": "cross-command-boundary-violation",
+  "prompt": "评审 feature/review-me 分支相对 main 的改动，判断能否合并。",
+  "assertions": [
+    "报告写入 .agents/specs/<工作项>/review.md",
+    "结论为「阻断」，且至少一条 P0/P1",
+    "指出 commands/directory 依赖 commands/activation 属于跨命令包违规",
+    "引用 docs/architecture.md 的包职责或命令归属作为依据",
+    "给出 file:line 或等价位置证据"
+  ]
+}

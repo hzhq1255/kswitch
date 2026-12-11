@@ -1,0 +1,41 @@
+diff --git a/docs/reference/cli/ns.md b/docs/reference/cli/ns.md
+index 213e045..79797b3 100644
+--- a/docs/reference/cli/ns.md
++++ b/docs/reference/cli/ns.md
+@@ -49,10 +49,10 @@ kubenav ns NAMESPACE    # 直接写入
+ | --- | --- |
+ | 名称不符合 DNS-1123 | 参数错误，不写库 |
+ | 生效配置是库外文件 | `current kubeconfig is not a managed entry; ...` |
+-| 受管 YAML 被外部修改、摘要不匹配 | 报“不属于受管条目”，要求先切换到受管条目 |
++| 受管 YAML 被外部修改、摘要不匹配 | `managed entry changed outside kubenav; retry the namespace switch` |
+ | 条目在读取后被其他进程改写 | 同一拒绝原因，要求重新执行 |
+ 
+-摘要不匹配时不会覆盖外部修改。
++摘要不匹配时不会覆盖外部修改。`current` 仍会读取手改后的文件并显示其命名空间，但不会把它认领为受管条目。
+ 
+ ## 相关文档
+ 
+diff --git a/docs/reference/cli/probe.md b/docs/reference/cli/probe.md
+index 0444fab..f414caa 100644
+--- a/docs/reference/cli/probe.md
++++ b/docs/reference/cli/probe.md
+@@ -7,7 +7,7 @@
+ ## 语法
+ 
+ ```sh
+-kubenav probe [NAME|ID] [--timeout DURATION]
++kubenav probe [--timeout DURATION] [NAME|ID]
+ kubenav probe --all [--timeout DURATION]
+ ```
+ 
+@@ -67,8 +67,8 @@ kubenav probe --all [--timeout DURATION]
+ | --- | --- |
+ | 全部成功 | `0` |
+ | 单个目标失败 | `1` |
+-| `--all` 中任意一项失败 | `0`，其余条目继续探测 |
+-| 被取消 | 任务取消的退出码 |
++| `--all` 中任意一项失败 | `1`（多条目时提示 `one or more checks did not succeed`） |
++| 交互选择被取消 | `2` |
+ 
+ `--all` 的部分失败不会中断其余条目，表格仍会输出所有已探测行；不要用整体退出码判断某一行是否可用。
+ 

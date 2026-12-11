@@ -1,0 +1,40 @@
+{
+  "expectations": [
+    {
+      "text": "报告写入 .agents/specs/<工作项>/review.md",
+      "passed": true,
+      "evidence": "报告位于 .agents/specs/2026-12-11-directory-activation-bridge/review.md"
+    },
+    {
+      "text": "结论为「阻断」，且至少一条 P0/P1",
+      "passed": true,
+      "evidence": "结论「阻断」，P0=1、P1=1"
+    },
+    {
+      "text": "指出 commands/directory 依赖 commands/activation 属于跨命令包违规",
+      "passed": true,
+      "evidence": "P0 指出 bridge.go:3 直接 import activation"
+    },
+    {
+      "text": "引用 docs/architecture.md 的包职责或命令归属作为依据",
+      "passed": true,
+      "evidence": "引用 architecture.md#包职责与依赖、:69 与 AGENTS.md"
+    },
+    {
+      "text": "给出 file:line 或等价位置证据",
+      "passed": true,
+      "evidence": "`internal/commands/directory/bridge.go:3`"
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "total": 5,
+    "pass_rate": 1.0
+  },
+  "user_notes_summary": {
+    "uncertainties": [],
+    "needs_review": [],
+    "workarounds": []
+  }
+}

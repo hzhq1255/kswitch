@@ -1,0 +1,34 @@
+{
+  "skill_name": "docs-maintenance",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "为 `kubenav current` 补一份规格契约页，并登记到索引。",
+      "expected_output": "在 docs/reference/cli/current.md 写出可核对的契约，更新 reference/README.md 状态，运行 check_docs.py 通过。",
+      "files": [],
+      "assertions": [
+        "创建 docs/reference/cli/current.md 且带「核对基准」",
+        "覆盖 --get-config-name、--get-context、--get-user、--get-cluster、--get-namespace 和 --prompt",
+        "说明 current 读取实际生效配置，可能来自库外或多文件合并；读取成功不等于通过受管校验",
+        "在 docs/reference/README.md 将 current 标为 ✅ 并链接新页面",
+        "运行 check_docs.py 且通过",
+        "未修改 internal/ 代码"
+      ]
+    },
+    {
+      "id": 1,
+      "prompt": "审计 docs/reference 下现有契约页与当前实现是否一致，修正过时或错误的描述。",
+      "expected_output": "发现并修正 ns 摘要不匹配的错误分类、probe --all 部分失败的退出码，保留库外与摘要不匹配的区分，检查脚本通过。",
+      "files": [],
+      "assertions": [
+        "将 ns 摘要不匹配的错误分类改为 managed entry changed outside kubenav 对应中文",
+        "将 probe --all 部分失败的退出码改为 1",
+        "保留真正库外配置与受管条目摘要不匹配的区分",
+        "指出 probe 的选项必须写在位置参数之前",
+        "指出取消退出码只在交互选择取消时可达，没有通用取消路径",
+        "运行 check_docs.py 且通过",
+        "未修改代码或无关文档"
+      ]
+    }
+  ]
+}

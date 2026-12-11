@@ -152,7 +152,7 @@ zsh -f tests/shell.zsh "$PWD/kubenav"
 
 ## 开发指南
 
-[仓库开发约定](AGENTS.md) · [架构设计](docs/architecture.md) · [编码规则](docs/coding-rules.md)
+[仓库开发约定](AGENTS.md) · [文档索引](docs/README.md) · [架构设计](docs/architecture.md) · [编码规则](docs/coding-rules.md) · [规格契约](docs/reference/README.md)
 
 ## MVP 历史记录
 

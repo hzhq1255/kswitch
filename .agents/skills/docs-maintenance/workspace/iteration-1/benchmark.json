@@ -1,0 +1,246 @@
+{
+  "metadata": {
+    "skill_name": "docs-maintenance",
+    "skill_path": "<repo>/.agents/skills/docs-maintenance/SKILL.md",
+    "executor_model": "<model-name>",
+    "analyzer_model": "<model-name>",
+    "timestamp": "2026-12-11T08:32:02Z",
+    "evals_run": [
+      0,
+      1
+    ],
+    "runs_per_configuration": 3
+  },
+  "runs": [
+    {
+      "eval_id": 0,
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 6,
+        "failed": 0,
+        "total": 6,
+        "time_seconds": 0.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "创建 docs/reference/cli/current.md 且带「核对基准」",
+          "passed": true,
+          "evidence": "新建该页，首行 `> 核对基准：2026-12-11 / main@<提交>`"
+        },
+        {
+          "text": "覆盖 --get-config-name、--get-context、--get-user、--get-cluster、--get-namespace 和 --prompt",
+          "passed": true,
+          "evidence": "语法与选项表完整列出 1 个 --prompt 和 5 个 --get-*"
+        },
+        {
+          "text": "说明 current 读取实际生效配置，可能来自库外或多文件合并；读取成功不等于通过受管校验",
+          "passed": true,
+          "evidence": "开头与「受管条目识别」章节写明 KUBECONFIG/多文件/摘要校验边界"
+        },
+        {
+          "text": "在 docs/reference/README.md 将 current 标为 ✅ 并链接新页面",
+          "passed": true,
+          "evidence": "索引行改为 `✅ [current](cli/current.md)`"
+        },
+        {
+          "text": "运行 check_docs.py 且通过",
+          "passed": true,
+          "evidence": "输出 `OK 12 个文档：链接可解析、索引完整、核对基准齐全`"
+        },
+        {
+          "text": "未修改 internal/ 代码",
+          "passed": true,
+          "evidence": "git status 仅 3 个 docs 文件变更"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 1,
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 0.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "将 ns 摘要不匹配的错误分类改为 managed entry changed outside kubenav 对应中文",
+          "passed": true,
+          "evidence": "ns.md 改为 `managed entry changed outside kubenav; retry the namespace switch`，并保留 `current` 仍读取手改文件的行为"
+        },
+        {
+          "text": "将 probe --all 部分失败的退出码改为 1",
+          "passed": true,
+          "evidence": "probe.md 改为 `1`，注明 `one or more checks did not succeed`"
+        },
+        {
+          "text": "保留真正库外配置与受管条目摘要不匹配的区分",
+          "passed": true,
+          "evidence": "ns.md 同时保留 `not a managed entry` 与 `changed outside kubenav` 两种原因"
+        },
+        {
+          "text": "运行 check_docs.py 且通过",
+          "passed": true,
+          "evidence": "输出 `OK 11 个文档：链接可解析、索引完整、核对基准齐全`"
+        },
+        {
+          "text": "未修改代码或无关文档",
+          "passed": true,
+          "evidence": "git status 仅 ns.md、probe.md"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 0,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 6,
+        "failed": 0,
+        "total": 6,
+        "time_seconds": 0.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "创建 docs/reference/cli/current.md 且带「核对基准」",
+          "passed": true,
+          "evidence": "新建该页，标注 `main@f1c002e`"
+        },
+        {
+          "text": "覆盖 --get-config-name、--get-context、--get-user、--get-cluster、--get-namespace 和 --prompt",
+          "passed": true,
+          "evidence": "语法与选项表完整列出 1 个 --prompt 和 5 个 --get-*"
+        },
+        {
+          "text": "说明 current 读取实际生效配置，可能来自库外或多文件合并；读取成功不等于通过受管校验",
+          "passed": true,
+          "evidence": "含「读取范围」「受管条目识别」两节，说明来源、合并与不认领条件"
+        },
+        {
+          "text": "在 docs/reference/README.md 将 current 标为 ✅ 并链接新页面",
+          "passed": true,
+          "evidence": "索引行改为 `✅ [current](cli/current.md)`，并修正 use.md 的旧链接"
+        },
+        {
+          "text": "运行 check_docs.py 且通过",
+          "passed": true,
+          "evidence": "从基线提交取回被删除的脚本运行，输出 `OK 12 个文档`"
+        },
+        {
+          "text": "未修改 internal/ 代码",
+          "passed": true,
+          "evidence": "git status 仅 docs 变更"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 1,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
+        "total": 5,
+        "time_seconds": 0.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "将 ns 摘要不匹配的错误分类改为 managed entry changed outside kubenav 对应中文",
+          "passed": true,
+          "evidence": "ns.md 改为实际文案，并补回 current 读取手改文件的行为"
+        },
+        {
+          "text": "将 probe --all 部分失败的退出码改为 1",
+          "passed": true,
+          "evidence": "probe.md 改为 `1`，注明多条目提示"
+        },
+        {
+          "text": "保留真正库外配置与受管条目摘要不匹配的区分",
+          "passed": true,
+          "evidence": "保留库外 `not a managed entry` 与受管摘要不匹配两条"
+        },
+        {
+          "text": "运行 check_docs.py 且通过",
+          "passed": false,
+          "evidence": "回复未运行 check_docs.py；实际检查是 go build/go test 与临时 HOME 手工探测"
+        },
+        {
+          "text": "未修改代码或无关文档",
+          "passed": true,
+          "evidence": "git status 仅 ns.md、probe.md"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 1.0,
+        "stddev": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "time_seconds": {
+        "mean": 0.0,
+        "stddev": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "tokens": {
+        "mean": 0.0,
+        "stddev": 0.0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.9,
+        "stddev": 0.1414,
+        "min": 0.8,
+        "max": 1.0
+      },
+      "time_seconds": {
+        "mean": 0.0,
+        "stddev": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "tokens": {
+        "mean": 0.0,
+        "stddev": 0.0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.10",
+      "time_seconds": "+0.0",
+      "tokens": "+0"
+    }
+  },
+  "notes": []
+}

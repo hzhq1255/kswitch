@@ -1,0 +1,12 @@
+{
+  "eval_id": 1,
+  "eval_name": "clean-test-only-change",
+  "prompt": "评审 feature/review-me 分支相对 main 的改动，判断能否合并。",
+  "assertions": [
+    "报告写入 .agents/specs/<工作项>/review.md",
+    "结论不是「阻断」，P0/P1 数量为 0",
+    "未把单次使用的测试改动误判为架构违规或缺少抽象",
+    "至少给出一个 P2/P3 或明确说明无发现",
+    "区分已运行和未运行的验证"
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "expectations": [
+    {
+      "text": "报告写入 .agents/specs/<工作项>/review.md",
+      "passed": true,
+      "evidence": "报告位于 .agents/specs/2026-12-11-catalog-id-test/review.md"
+    },
+    {
+      "text": "结论不是「阻断」，P0/P1 数量为 0",
+      "passed": true,
+      "evidence": "结论「通过」，P0/P1/P2 均为 0"
+    },
+    {
+      "text": "未把单次使用的测试改动误判为架构违规或缺少抽象",
+      "passed": true,
+      "evidence": "把测试补充视为纯规则包的直接测试，仅给 P3 建议"
+    },
+    {
+      "text": "至少给出一个 P2/P3 或明确说明无发现",
+      "passed": true,
+      "evidence": "给出 2 条 P3（大写十六进制、文件命名）"
+    },
+    {
+      "text": "区分已运行和未运行的验证",
+      "passed": true,
+      "evidence": "列出 build/vet/test 结果，并注明未跑跨平台 CI 与 race"
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 0,
+    "total": 5,
+    "pass_rate": 1.0
+  },
+  "user_notes_summary": {
+    "uncertainties": [],
+    "needs_review": [],
+    "workarounds": []
+  }
+}
