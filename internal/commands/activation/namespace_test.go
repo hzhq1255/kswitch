@@ -140,6 +140,64 @@ func TestNamespaceSwitchRefusesExternalEdit(t *testing.T) {
 	}
 }
 
+func TestNamespaceReportsChangedManagedConfig(t *testing.T) {
+	home, store := namespaceFixture(t)
+	data := namespaceConfig("https://cluster.example.invalid", "team-a")
+	entry := catalog.Entry{
+		ID: strings.Repeat("9", 32), Name: "alpha", Context: "sample", Digest: library.Digest(data),
+	}
+	applyManaged(t, store, entry, data)
+	environment := activation.New(home, store)
+	if _, err := environment.SwitchDefault(entry.ID); err != nil {
+		t.Fatal(err)
+	}
+	// 模拟外部手改受管 YAML：内容仍合法，但目录记录中的摘要不再匹配。
+	edited := namespaceConfig("https://cluster.example.invalid", "team-b")
+	if err := os.WriteFile(store.Path(entry.ID), edited, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	namespaces := activation.NewNamespace(home, store)
+	for _, check := range []struct {
+		name string
+		call func() error
+	}{
+		{"switch", func() error { _, err := namespaces.Switch("", "team-a"); return err }},
+		{"local candidates", func() error { _, err := namespaces.LocalCandidates(""); return err }},
+		{"candidates", func() error { _, err := namespaces.Candidates("", time.Second); return err }},
+	} {
+		if err := check.call(); err == nil || !strings.Contains(err.Error(), "changed outside kubenav") {
+			t.Fatalf("%s err = %v; want changed outside kubenav", check.name, err)
+		}
+	}
+
+	// use 仍应报告摘要不匹配，而不是被新的命名空间错误掩盖。
+	if _, err := environment.SwitchDefault(entry.ID); err == nil || !strings.Contains(err.Error(), "managed config digest mismatch") {
+		t.Fatalf("use err = %v; want digest mismatch", err)
+	}
+
+	// current 仍能读取手改后的生效配置，只是不再认领为受管条目。
+	current, err := environment.Current("")
+	if err != nil || current.Managed != nil || current.Details.Namespace != "team-b" {
+		t.Fatalf("current = %+v, %v; want external namespace team-b without managed entry", current, err)
+	}
+
+	// 真正库外配置仍按未受管拒绝。
+	outside := filepath.Join(home, "outside.yaml")
+	if err := os.WriteFile(outside, namespaceConfig("https://outside.example.invalid", "team-a"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := namespaces.Switch(outside, "team-a"); err == nil || !strings.Contains(err.Error(), "not a managed entry") {
+		t.Fatalf("outside err = %v; want unmanaged refusal", err)
+	}
+
+	// 被拒绝的切换不得覆盖外部修改。
+	after, err := os.ReadFile(store.Path(entry.ID))
+	if err != nil || string(after) != string(edited) {
+		t.Fatal("rejected namespace switch overwrote externally edited config")
+	}
+}
+
 func TestNamespaceCandidatesOnlineExactServerList(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

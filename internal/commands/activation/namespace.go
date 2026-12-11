@@ -41,6 +41,10 @@ type NamespaceChange struct {
 // 应或凭据带到调用方。
 const namespaceListUnavailable = "namespace list unavailable"
 
+// managedEntryChangedMessage 是库内条目校验失败时的统一拒绝原因；与 Switch 的
+// 外部修改检查共用同一文案，终端层已有对应翻译。
+const managedEntryChangedMessage = "managed entry changed outside kubenav; retry the namespace switch"
+
 // Candidates 使用 context.Background() 委托 CandidatesContext，保持原有调用方
 // 不必传 context。
 func (w activation) Candidates(env string, timeout time.Duration) (NamespaceCandidates, error) {
@@ -92,15 +96,49 @@ func (w activation) LocalCandidates(env string) (NamespaceCandidates, error) {
 
 // activeManaged 读取生效配置并确认它属于受管条目；Candidates 与 LocalCandidates
 // 共用这段读取和解码，避免本地候选与在线候选对拒绝条件产生分歧。
+// 生效来源确实是库内条目但校验失败（例如 YAML 被外部修改后摘要不再匹配）时，
+// 返回与 Switch 相同的拒绝原因，避免误报为库外配置。
 func (w activation) activeManaged(env string) (kube.Active, error) {
 	active, entry, err := w.ReadActive(env)
 	if err != nil {
 		return kube.Active{}, err
 	}
-	if entry == nil {
-		return kube.Active{}, errors.New("current kubeconfig is not a managed entry; switch to a managed entry first")
+	if entry != nil {
+		return active, nil
 	}
-	return active, nil
+	if w.managedEntryChanged(active) {
+		return kube.Active{}, errors.New(managedEntryChangedMessage)
+	}
+	return kube.Active{}, errors.New("current kubeconfig is not a managed entry; switch to a managed entry first")
+}
+
+// managedEntryChanged 重新确认生效来源是否是库内条目、但条目校验失败。
+// ReadActive 在校验失败时只把受管条目标记为 nil，这里按来源路径和目录记录
+// 复原失败原因：来源不属于库内路径时返回 false，保持真正的库外配置语义。
+func (w activation) managedEntryChanged(active kube.Active) bool {
+	if len(active.Origins) == 0 {
+		return false
+	}
+	id := w.managedOrigin(active.Origins[0])
+	if id == "" {
+		return false
+	}
+	for _, origin := range active.Origins[1:] {
+		if w.managedOrigin(origin) != id {
+			return false
+		}
+	}
+	changed := false
+	err := w.store.InTransaction(func(tx library.Transaction) error {
+		entry, err := managed.Find(tx, id)
+		if err != nil {
+			return nil
+		}
+		_, err = managed.Inspect(tx, entry)
+		changed = err != nil
+		return nil
+	})
+	return err == nil && changed
 }
 
 // offlineCandidates 汇总当前命名空间、"default" 和库内条目配置中的命名空间。
@@ -156,11 +194,15 @@ func (w activation) Switch(env, namespace string) (change NamespaceChange, err e
 		return change, err
 	}
 	err = w.defaultLock(func() error {
-		_, entry, err := w.readActive(env)
+		active, entry, err := w.readActive(env)
 		if err != nil {
 			return err
 		}
 		if entry == nil {
+			// 库内条目校验失败（如摘要不匹配）与真正的库外配置区分开。
+			if w.managedEntryChanged(active) {
+				return errors.New(managedEntryChangedMessage)
+			}
 			return errors.New("current kubeconfig is not a managed entry; switch to a managed entry first")
 		}
 		return w.store.InTransaction(func(tx library.Transaction) error {
@@ -170,7 +212,7 @@ func (w activation) Switch(env, namespace string) (change NamespaceChange, err e
 			}
 			// 目录记录在读取后发生变化时拒绝覆盖，避免改掉其他进程刚写入的配置。
 			if fresh.Digest != entry.Digest {
-				return errors.New("managed entry changed outside kubenav; retry the namespace switch")
+				return errors.New(managedEntryChangedMessage)
 			}
 			data, err := tx.Read(fresh)
 			if err != nil {
