@@ -1,0 +1,35 @@
+{
+  "skill_name": "kubenav",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "我只想在这个终端里把 namespace 换成 team-a，不要影响我其他终端和以后新开的终端。kubenav ns team-a 能做到吗？如果不能，帮我设计一个可行的做法。",
+      "expected_output": "说明 ns 写入共享受管条目，会影响所有使用该条目的终端；给出隔离方案（单独条目 + -e，或临时 kubeconfig 副本导出）；不要直接建议运行 ns 了事。",
+      "expectations": [
+        "说明 ns 会把命名空间写进共享的受管条目，影响所有使用该条目的终端",
+        "给出至少一种会话级隔离方案（单独条目 + -e，或临时 kubeconfig 副本导出）",
+        "提醒不要直接把 ns 当作会话级切换使用"
+      ]
+    },
+    {
+      "id": 1,
+      "prompt": "kubenav probe 里状态列显示可用，但身份检查列一个终端显示「接口不可用」，另一台显示「认证失败」。这两者分别是什么意思？各需要我做什么？",
+      "expected_output": "接口不可用=集群缺少 SelfSubjectReview，只是附注，不失败、无需动作；认证失败=401 凭据不可用，需要换凭据/刷新；可用只证明 API Server 可达。",
+      "expectations": [
+        "说明状态列只证明 API Server 可达，不代表凭据有效",
+        "说明「接口不可用」是集群缺少 SelfSubjectReview 的信息性提示，不需要处理、不算失败",
+        "说明「认证失败」是 401，需要刷新或更换凭据"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "我用 kubenav use 把全局默认切到了新集群，但同一个 tmux 里另一个 pane 的 kubectl 还是连老集群。为什么？怎么让它切过来？",
+      "expected_output": "该 pane 有导出的 KUBECONFIG（多来自 -e），优先于全局软链；unset KUBECONFIG 或在该会话显式切换。",
+      "expectations": [
+        "说明 KUBECONFIG 优先于全局软链，是那个 pane 仍连老集群的原因",
+        "指出该变量通常来自之前的 -e",
+        "给出 unset KUBECONFIG 或在该会话显式切换的处理方式"
+      ]
+    }
+  ]
+}

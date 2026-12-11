@@ -1,0 +1,6 @@
+{
+  "eval_id": 0,
+  "eval_name": "session-local-switch",
+  "prompt": "我在一个 tmux 会话里想临时切到 KubeNav 里的 staging 环境，但不能影响我其他终端和默认配置。该怎么操作？顺便告诉我怎么确认这个会话现在用的是哪个 context。",
+  "assertions": []
+}

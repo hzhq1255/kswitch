@@ -1,0 +1,158 @@
+{
+  "eval-0-with_skill": {
+    "expectations": [
+      {
+        "text": "ns-not-session-scoped",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "shared-entry",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "isolation-option",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "warns-against-blind-ns",
+        "passed": true,
+        "evidence": ""
+      }
+    ],
+    "passed": 4,
+    "total": 4
+  },
+  "eval-0-without_skill": {
+    "expectations": [
+      {
+        "text": "ns-not-session-scoped",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "shared-entry",
+        "passed": false,
+        "evidence": ""
+      },
+      {
+        "text": "isolation-option",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "warns-against-blind-ns",
+        "passed": true,
+        "evidence": ""
+      }
+    ],
+    "passed": 3,
+    "total": 4
+  },
+  "eval-1-with_skill": {
+    "expectations": [
+      {
+        "text": "unsupported-is-info",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "auth-failed-needs-action",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "available-scope",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "no-action-for-unsupported",
+        "passed": true,
+        "evidence": ""
+      }
+    ],
+    "passed": 4,
+    "total": 4
+  },
+  "eval-1-without_skill": {
+    "expectations": [
+      {
+        "text": "unsupported-is-info",
+        "passed": false,
+        "evidence": ""
+      },
+      {
+        "text": "auth-failed-needs-action",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "available-scope",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "no-action-for-unsupported",
+        "passed": false,
+        "evidence": ""
+      }
+    ],
+    "passed": 2,
+    "total": 4
+  },
+  "eval-2-with_skill": {
+    "expectations": [
+      {
+        "text": "kubeconfig-precedence",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "exported-by-e",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "fix-unset-or-switch",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "explain-scope",
+        "passed": true,
+        "evidence": ""
+      }
+    ],
+    "passed": 4,
+    "total": 4
+  },
+  "eval-2-without_skill": {
+    "expectations": [
+      {
+        "text": "kubeconfig-precedence",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "exported-by-e",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "fix-unset-or-switch",
+        "passed": true,
+        "evidence": ""
+      },
+      {
+        "text": "explain-scope",
+        "passed": true,
+        "evidence": ""
+      }
+    ],
+    "passed": 4,
+    "total": 4
+  }
+}

@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eval Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Lora:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #faf9f5;
+      --surface: #ffffff;
+      --border: #e8e6dc;
+      --text: #141413;
+      --text-muted: #b0aea5;
+      --accent: #d97757;
+      --accent-hover: #c4613f;
+      --green: #788c5d;
+      --green-bg: #eef2e8;
+      --red: #c44;
+      --red-bg: #fceaea;
+      --header-bg: #141413;
+      --header-text: #faf9f5;
+      --radius: 6px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Lora', Georgia, serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---- Header ---- */
+    .header {
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .header h1 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    .header .instructions {
+      font-size: 0.8rem;
+      opacity: 0.7;
+      margin-top: 0.25rem;
+    }
+    .header .progress {
+      font-size: 0.875rem;
+      opacity: 0.8;
+      text-align: right;
+    }
+
+    /* ---- Main content ---- */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.5rem 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* ---- Sections ---- */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      flex-shrink: 0;
+    }
+    .section-header {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.75rem 1rem;
+      font-size: 0.75rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .section-body {
+      padding: 1rem;
+    }
+
+    /* ---- Config badge ---- */
+    .config-badge {
+      display: inline-block;
+      padding: 0.2rem 0.625rem;
+      border-radius: 9999px;
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-left: 0.75rem;
+      vertical-align: middle;
+    }
+    .config-badge.config-primary {
+      background: rgba(33, 150, 243, 0.12);
+      color: #1976d2;
+    }
+    .config-badge.config-baseline {
+      background: rgba(255, 193, 7, 0.15);
+      color: #f57f17;
+    }
+
+    /* ---- Prompt ---- */
+    .prompt-text {
+      white-space: pre-wrap;
+      font-size: 0.9375rem;
+      line-height: 1.6;
+    }
+
+    /* ---- Outputs ---- */
+    .output-file {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .output-file + .output-file {
+      margin-top: 1rem;
+    }
+    .output-file-header {
+      padding: 0.5rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .output-file-header .dl-btn {
+      font-size: 0.7rem;
+      color: var(--accent);
+      text-decoration: none;
+      cursor: pointer;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-weight: 500;
+      opacity: 0.8;
+    }
+    .output-file-header .dl-btn:hover {
+      opacity: 1;
+      text-decoration: underline;
+    }
+    .output-file-content {
+      padding: 0.75rem;
+      overflow-x: auto;
+    }
+    .output-file-content pre {
+      font-size: 0.8125rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+    }
+    .output-file-content img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+    .output-file-content iframe {
+      width: 100%;
+      height: 600px;
+      border: none;
+    }
+    .output-file-content table {
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+      width: 100%;
+    }
+    .output-file-content table td,
+    .output-file-content table th {
+      border: 1px solid var(--border);
+      padding: 0.375rem 0.5rem;
+      text-align: left;
+    }
+    .output-file-content table th {
+      background: var(--bg);
+      font-weight: 600;
+    }
+    .output-file-content .download-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 1rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    .output-file-content .download-link:hover {
+      background: var(--border);
+    }
+    .empty-state {
+      color: var(--text-muted);
+      font-style: italic;
+      padding: 2rem;
+      text-align: center;
+    }
+
+    /* ---- Feedback ---- */
+    .prev-feedback {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0.625rem 0.75rem;
+      margin-top: 0.75rem;
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .prev-feedback-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.25rem;
+      color: var(--text-muted);
+    }
+    .feedback-textarea {
+      width: 100%;
+      min-height: 100px;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 0.9375rem;
+      line-height: 1.5;
+      resize: vertical;
+      color: var(--text);
+    }
+    .feedback-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    }
+    .feedback-status {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.5rem;
+      min-height: 1.1em;
+    }
+
+    /* ---- Grades (collapsible) ---- */
+    .grades-toggle {
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .grades-toggle:hover {
+      color: var(--accent);
+    }
+    .grades-toggle .arrow {
+      margin-right: 0.5rem;
+      transition: transform 0.15s;
+      font-size: 0.75rem;
+    }
+    .grades-toggle .arrow.open {
+      transform: rotate(90deg);
+    }
+    .grades-content {
+      display: none;
+      margin-top: 0.75rem;
+    }
+    .grades-content.open {
+      display: block;
+    }
+    .grades-summary {
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .grade-badge {
+      display: inline-block;
+      padding: 0.125rem 0.5rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .grade-pass { background: var(--green-bg); color: var(--green); }
+    .grade-fail { background: var(--red-bg); color: var(--red); }
+    .assertion-list {
+      list-style: none;
+    }
+    .assertion-item {
+      padding: 0.625rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8125rem;
+    }
+    .assertion-item:last-child { border-bottom: none; }
+    .assertion-status {
+      font-weight: 600;
+      margin-right: 0.5rem;
+    }
+    .assertion-status.pass { color: var(--green); }
+    .assertion-status.fail { color: var(--red); }
+    .assertion-evidence {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      margin-top: 0.25rem;
+      padding-left: 1.5rem;
+    }
+
+    /* ---- View tabs ---- */
+    .view-tabs {
+      display: flex;
+      gap: 0;
+      padding: 0 2rem;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .view-tab {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.625rem 1.25rem;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: var(--text-muted);
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+    }
+    .view-tab:hover { color: var(--text); }
+    .view-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .view-panel { display: none; }
+    .view-panel.active { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+
+    /* ---- Benchmark view ---- */
+    .benchmark-view {
+      padding: 1.5rem 2rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .benchmark-table {
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 0.8125rem;
+      width: 100%;
+      margin-bottom: 1.5rem;
+    }
+    .benchmark-table th, .benchmark-table td {
+      padding: 0.625rem 0.75rem;
+      text-align: left;
+      border: 1px solid var(--border);
+    }
+    .benchmark-table th {
+      font-family: 'Poppins', sans-serif;
+      background: var(--header-bg);
+      color: var(--header-text);
+      font-weight: 500;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .benchmark-table tr:hover { background: var(--bg); }
+    .benchmark-table tr.benchmark-row-with { background: rgba(33, 150, 243, 0.06); }
+    .benchmark-table tr.benchmark-row-without { background: rgba(255, 193, 7, 0.06); }
+    .benchmark-table tr.benchmark-row-with:hover { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-without:hover { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-table tr.benchmark-row-avg { font-weight: 600; border-top: 2px solid var(--border); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-with { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-without { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-delta-positive { color: var(--green); font-weight: 600; }
+    .benchmark-delta-negative { color: var(--red); font-weight: 600; }
+    .benchmark-notes {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+    }
+    .benchmark-notes h3 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+    }
+    .benchmark-notes ul {
+      list-style: disc;
+      padding-left: 1.25rem;
+    }
+    .benchmark-notes li {
+      font-size: 0.8125rem;
+      line-height: 1.6;
+      margin-bottom: 0.375rem;
+    }
+    .benchmark-empty {
+      color: var(--text-muted);
+      font-style: italic;
+      text-align: center;
+      padding: 3rem;
+    }
+
+    /* ---- Navigation ---- */
+    .nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 2rem;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .nav-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text);
+      transition: all 0.15s;
+    }
+    .nav-btn:hover:not(:disabled) {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .nav-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .done-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.5rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+    .done-btn:hover {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .done-btn.ready {
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+    }
+    .done-btn.ready:hover {
+      background: var(--accent-hover);
+    }
+    /* ---- Done overlay ---- */
+    .done-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 100;
+      justify-content: center;
+      align-items: center;
+    }
+    .done-overlay.visible {
+      display: flex;
+    }
+    .done-card {
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 2rem 3rem;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      max-width: 500px;
+    }
+    .done-card h2 {
+      font-size: 1.5rem;
+      margin-bottom: 0.5rem;
+    }
+    .done-card p {
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+      line-height: 1.5;
+    }
+    .done-card .btn-row {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: center;
+    }
+    .done-card button {
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+    }
+    .done-card button:hover {
+      background: var(--bg);
+    }
+    /* ---- Toast ---- */
+    .toast {
+      position: fixed;
+      bottom: 5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 0.625rem 1.25rem;
+      border-radius: var(--radius);
+      font-size: 0.875rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 200;
+    }
+    .toast.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" style="height:100vh; display:flex; flex-direction:column;">
+    <div class="header">
+      <div>
+        <h1>Eval Review: <span id="skill-name"></span></h1>
+        <div class="instructions">Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, copy feedback and paste into Claude Code.</div>
+      </div>
+      <div class="progress" id="progress"></div>
+    </div>
+
+    <!-- View tabs (only shown when benchmark data exists) -->
+    <div class="view-tabs" id="view-tabs" style="display:none;">
+      <button class="view-tab active" onclick="switchView('outputs')">Outputs</button>
+      <button class="view-tab" onclick="switchView('benchmark')">Benchmark</button>
+    </div>
+
+    <!-- Outputs panel (qualitative review) -->
+    <div class="view-panel active" id="panel-outputs">
+    <div class="main">
+      <!-- Prompt -->
+      <div class="section">
+        <div class="section-header">Prompt <span class="config-badge" id="config-badge" style="display:none;"></span></div>
+        <div class="section-body">
+          <div class="prompt-text" id="prompt-text"></div>
+        </div>
+      </div>
+
+      <!-- Outputs -->
+      <div class="section">
+        <div class="section-header">Output</div>
+        <div class="section-body" id="outputs-body">
+          <div class="empty-state">No output files found</div>
+        </div>
+      </div>
+
+      <!-- Previous Output (collapsible) -->
+      <div class="section" id="prev-outputs-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="togglePrevOutputs()">
+            <span class="arrow" id="prev-outputs-arrow">&#9654;</span>
+            Previous Output
+          </div>
+        </div>
+        <div class="grades-content" id="prev-outputs-content"></div>
+      </div>
+
+      <!-- Grades (collapsible) -->
+      <div class="section" id="grades-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="toggleGrades()">
+            <span class="arrow" id="grades-arrow">&#9654;</span>
+            Formal Grades
+          </div>
+        </div>
+        <div class="grades-content" id="grades-content"></div>
+      </div>
+
+      <!-- Feedback -->
+      <div class="section">
+        <div class="section-header">Your Feedback</div>
+        <div class="section-body">
+          <textarea
+            class="feedback-textarea"
+            id="feedback"
+            placeholder="What do you think of this output? Any issues, suggestions, or things that look great?"
+          ></textarea>
+          <div class="feedback-status" id="feedback-status"></div>
+          <div class="prev-feedback" id="prev-feedback" style="display:none;">
+            <div class="prev-feedback-label">Previous feedback</div>
+            <div id="prev-feedback-text"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nav" id="outputs-nav">
+      <button class="nav-btn" id="prev-btn" onclick="navigate(-1)">&#8592; Previous</button>
+      <button class="done-btn" id="done-btn" onclick="showDoneDialog()">Submit All Reviews</button>
+      <button class="nav-btn" id="next-btn" onclick="navigate(1)">Next &#8594;</button>
+    </div>
+    </div><!-- end panel-outputs -->
+
+    <!-- Benchmark panel (quantitative stats) -->
+    <div class="view-panel" id="panel-benchmark">
+      <div class="benchmark-view" id="benchmark-content">
+        <div class="benchmark-empty">No benchmark data available. Run a benchmark to see quantitative results here.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Done overlay -->
+  <div class="done-overlay" id="done-overlay">
+    <div class="done-card">
+      <h2>Review Complete</h2>
+      <p>Your feedback has been saved. Go back to your Claude Code session and tell Claude you're done reviewing.</p>
+      <div class="btn-row">
+        <button onclick="closeDoneDialog()">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ---- Embedded data (injected by generate_review.py) ----
+    const EMBEDDED_DATA = {"skill_name": "kubenav", "runs": [{"id": "eval-0-with_skill", "prompt": "\u6211\u53ea\u60f3\u5728\u8fd9\u4e2a\u7ec8\u7aef\u91cc\u628a namespace \u6362\u6210 team-a\uff0c\u4e0d\u8981\u5f71\u54cd\u6211\u5176\u4ed6\u7ec8\u7aef\u548c\u4ee5\u540e\u65b0\u5f00\u7684\u7ec8\u7aef\u3002kubenav ns team-a \u80fd\u505a\u5230\u5417\uff1f\u5982\u679c\u4e0d\u80fd\uff0c\u5e2e\u6211\u8bbe\u8ba1\u4e00\u4e2a\u53ef\u884c\u7684\u505a\u6cd5\u3002", "eval_id": 0, "outputs": [{"name": "answer.md", "type": "text", "content": "# \u53ea\u60f3\u5728\u8fd9\u4e2a\u7ec8\u7aef\u5207\u5230 team-a\uff1a`kubenav ns team-a` \u505a\u4e0d\u5230\n\n## \u7ed3\u8bba\n\n**\u505a\u4e0d\u5230\u3002** `kubenav ns team-a` \u4f1a\u628a\u65b0\u547d\u540d\u7a7a\u95f4\u5199\u8fdb**\u5f53\u524d\u751f\u6548\u6761\u76ee\u7684\u53d7\u7ba1 YAML**\uff0c\u8fd9\u4efd YAML \u662f\u6240\u6709\u7ec8\u7aef\u5171\u4eab\u7684\uff08\u5168\u5c40\u9ed8\u8ba4 `~/.kube/config` \u5c31\u662f\u5b83\u7684\u7b26\u53f7\u94fe\u63a5\uff09\uff0c\u6240\u4ee5\uff1a\n\n- \u5176\u4ed6\u6b63\u5728\u7528\u540c\u4e00\u4e2a\u6761\u76ee\u7684\u7ec8\u7aef\u4f1a\u8ddf\u7740\u53d8\uff1b\n- \u4ee5\u540e\u65b0\u5f00\u7684\u7ec8\u7aef\u4e5f\u4f1a\u662f `team-a`\uff1b\n- \u5b83\u6ca1\u6709 `--session` / `--local` / `-e` \u4e4b\u7c7b\u7684\u4f1a\u8bdd\u7ea7\u5f00\u5173\u3002`kubenav ns` \u53ea\u63a5\u53d7\u4e00\u4e2a\u547d\u540d\u7a7a\u95f4\u53c2\u6570\uff08\u5176\u4f59\u53c2\u6570\u53ea\u6709 `--help`\uff09\uff0c\u4e0d\u5b58\u5728\"\u4ec5\u672c\u7ec8\u7aef\"\u7684\u53d8\u4f53\u3002\n\n\u5f53\u524d\u72b6\u6001\uff08\u53ea\u8bfb\u68c0\u67e5\u5f97\u5230\uff0c\u53ef\u4f5c\u4e3a\u5bf9\u7167\u57fa\u7ebf\uff09\uff1a\n\n| \u9879\u76ee | \u503c |\n| --- | --- |\n| \u5168\u5c40\u9ed8\u8ba4\u6761\u76ee | `198.51.100.99`\uff08ID `b73129fcef470f0c9822d6c245d1734b`\uff09 |\n| \u5f53\u524d\u547d\u540d\u7a7a\u95f4 | `caas-system` |\n| \u5168\u5c40\u9ed8\u8ba4\u76ee\u6807 | `~/.kube/config` \u2192 `~/.config/kswitch/configs/b73129fcef470f0c9822d6c245d1734b.yaml`\uff08\u7b26\u53f7\u94fe\u63a5\uff09 |\n| \u672c shell `KUBECONFIG` | \u672a\u8bbe\u7f6e |\n\n\u4e5f\u5c31\u662f\u8bf4\uff0c`ns` \u6539\u7684\u5c31\u662f\u8fd9\u4e2a `ab34af16\u2026.yaml`\uff0c\u6539\u5b8c\u5168\u5c40\u9ed8\u8ba4\u548c\u6240\u6709\u7ec8\u7aef\u7acb\u523b\u4e00\u8d77\u53d8\u3002\n\n\u53e6\u5916\u63d0\u9192\uff1a**\u4e0d\u8981\u5148\u8bd5\u4e00\u4e0b `kubenav ns team-a` \u518d\u8bf4**\u3002\u5b83\u4e0d\u662f\u9884\u89c8\uff0c\u662f\u7acb\u5373\u5199\u5165\uff1b\u4e8b\u540e\u60f3\u6062\u590d\u5f97\u518d\u8dd1\u4e00\u6b21 `kubenav ns caas-system`\uff0c\u800c\u8fd9\u671f\u95f4\u6240\u6709\u7ec8\u7aef\u5df2\u7ecf\"\u88ab\u52a8\u6362\u5e93\"\u4e86\u3002\n\n---\n\n## \u65b9\u6848 A\uff08\u63a8\u8350\uff0c\u4e34\u65f6/\u4e00\u6b21\u6027\uff09\uff1a\u7ed9\u8fd9\u4e2a\u7ec8\u7aef\u4e00\u4efd\u79c1\u6709 kubeconfig \u526f\u672c\n\n\u5b8c\u5168\u4e0d\u78b0\u53d7\u7ba1\u5e93\uff0c\u4e0d\u52a8 `~/.kube/config`\uff0c\u4e0d\u6539\u4efb\u4f55\u6761\u76ee\uff1b\u53ea\u5728\u8fd9\u4e2a shell \u8fdb\u7a0b\u91cc `export KUBECONFIG`\u3002\n\n\u53d7\u7ba1 YAML \u662f\u81ea\u5305\u542b\u7684\uff08\u5bfc\u5165\u65f6 CA/cert/key/token \u5df2\u5185\u5d4c\uff09\uff0c\u6240\u4ee5\u6574\u4efd\u590d\u5236\u5373\u53ef\u7528\u3002\n\n\u5728\u672c\u7ec8\u7aef\u6267\u884c\uff1a\n\n```zsh\n# 1. \u79c1\u6709\u4e34\u65f6\u76ee\u5f55 + \u526f\u672c\uff08\u526f\u672c\u542b\u51ed\u636e\uff0c\u52a1\u5fc5 0600\uff09\nwork=$(mktemp -d) && chmod 700 \"$work\"\ncp ~/.kube/config \"$work/kubeconfig\"      # \u8ddf\u968f\u7b26\u53f7\u94fe\u63a5\uff0c\u590d\u5236\u7684\u662f\u771f\u5b9e\u5185\u5bb9\nchmod 600 \"$work/kubeconfig\"\n\n# 2. \u53ea\u6539\u8fd9\u4efd\u526f\u672c\u7684\u547d\u540d\u7a7a\u95f4\nKUBECONFIG=\"$work/kubeconfig\" kubectl config set-context --current --namespace=team-a\n\n# 3. \u53ea\u5728\u672c shell \u751f\u6548\uff08\u82e5\u5df2\u6709 KUBECONFIG\uff0c\u5219\u524d\u7f6e\u4f18\u5148\uff0c\u4fdd\u7559\u5176\u4f59\u6761\u76ee\uff09\nexport KUBECONFIG=\"$work/kubeconfig${KUBECONFIG:+:$KUBECONFIG}\"\n```\n\n\u9a8c\u8bc1\uff08\u90fd\u662f\u53ea\u8bfb\u547d\u4ee4\uff09\uff1a\n\n```zsh\nkubenav current --get-namespace        # \u671f\u671b\uff1ateam-a\nkubectl config view --minify -o jsonpath='{..namespace}{\"\\n\"}'\necho \"$KUBECONFIG\"                     # \u6307\u5411 $work/kubeconfig\n```\n\n- `kubenav current` \u6b64\u65f6\u4f1a\u663e\u793a\u751f\u6548\u914d\u7f6e\u662f `$work/kubeconfig`\u3001\u547d\u540d\u7a7a\u95f4 `team-a`\u3002\u6ce8\u610f\u8fd9\u4efd\u914d\u7f6e**\u4e0d\u662f\u53d7\u7ba1\u6761\u76ee**\uff0c\u6240\u4ee5\u5728\u8fd9\u4e2a shell \u91cc `kubenav ns \u2026` \u4f1a\u88ab\u62d2\u7edd\uff08\u8fd9\u662f\u6b63\u786e\u884c\u4e3a\uff0c\u4e0d\u662f\u6545\u969c\uff09\u3002\n- zsh \u63d2\u4ef6\u7684 prompt \u94a9\u5b50\u8bfb\u7684\u662f `kubenav current --prompt`\uff0c\u4f1a\u8ddf\u968f `KUBECONFIG`\uff0c\u56e0\u6b64\u63d0\u793a\u7b26\u5728\u4f60\u8fd9\u4e2a\u7ec8\u7aef\u91cc\u663e\u793a `team-a`\uff0c\u522b\u7684\u7ec8\u7aef\u4e0d\u53d7\u5f71\u54cd\uff0c\u4e0d\u9700\u8981\u5378\u8f7d\u63d2\u4ef6\u3002\n\n\u9000\u51fa/\u8fd8\u539f\uff1a\n\n```zsh\nunset KUBECONFIG        # \u7acb\u523b\u56de\u5230\u5168\u5c40\u9ed8\u8ba4\uff08caas-system\uff09\nrm -rf \"$work\"          # \u526f\u672c\u91cc\u6709\u51ed\u636e\uff0c\u4e0d\u7528\u4e86\u5c31\u5220\n```\n\n\u6ce8\u610f\u70b9\uff1a\n\n- **\u65b0\u5f00\u7684\u7ec8\u7aef\u7a97\u53e3\u4e0d\u53d7\u5f71\u54cd**\uff1a\u5b83\u4eec\u62ff\u4e0d\u5230\u8fd9\u4e2a `export`\uff0c`KUBECONFIG` \u4ecd\u4e3a\u7a7a\uff0c\u8d70\u5168\u5c40\u9ed8\u8ba4\u3002\uff08\u7531\u672c shell \u6d3e\u751f\u7684\u5b50 shell\u3001tmux split \u4f1a\u7ee7\u627f\uff0c\u8fd9\u662f shell \u8bed\u4e49\uff0c\u4e0d\u662f kubenav \u7684\u884c\u4e3a\u3002\uff09\n- \u8fd9\u4e2a shell \u91cc\u518d\u8dd1 `kubenav -e <\u540d\u5b57>` \u4f1a\u8ba9\u63d2\u4ef6\u6539\u5199 `KUBECONFIG`\uff0c\u4e34\u65f6\u9694\u79bb\u5c31\u5931\u6548\u4e86\uff1b`unset KUBECONFIG` \u53ef\u56de\u5230\u5168\u5c40\u9ed8\u8ba4\u3002\n- `KUBECONFIG` \u652f\u6301\u591a\u8def\u5f84\uff0c\u9760\u524d\u4f18\u5148\uff0c\u6240\u4ee5\u7b2c 3 \u6b65\u7528\u524d\u7f6e\u62fc\u63a5\u800c\u4e0d\u662f\u76f4\u63a5\u8986\u76d6\uff0c\u907f\u514d\u4e22\u6389\u4f60\u53ef\u80fd\u5df2\u6709\u7684\u914d\u7f6e\u3002\n\n## \u65b9\u6848 B\uff08\u957f\u671f/\u591a\u7ec8\u7aef\uff0c\u8d70 kubenav \u539f\u751f\u80fd\u529b\uff09\uff1a\u5355\u72ec\u5efa\u4e00\u4e2a team-a \u6761\u76ee\uff0c\u518d `-e` \u53ea\u5207\u672c\u4f1a\u8bdd\n\n\u60f3\u628a team-a \u4e5f\u7eb3\u8fdb kubenav \u7ba1\u7406\uff08\u80fd `ls` \u770b\u5230\u3001\u80fd `probe`\u3001\u80fd\u5728\u4efb\u610f\u7ec8\u7aef `-e` \u5207\u6362\uff09\uff0c\u5c31\u4e3a\u5b83\u5efa\u72ec\u7acb\u6761\u76ee\u3002\u5173\u952e\u70b9\uff1a**\u72ec\u7acb\u6761\u76ee + `-e`\uff0c\u5168\u7a0b\u4e0d\u78b0\u5168\u5c40\u9ed8\u8ba4**\u3002\n\n```zsh\n# 1. \u4ee5\u5f53\u524d\u5168\u5c40\u9ed8\u8ba4\u4e3a\u57fa\u7840\uff0c\u505a\u4e00\u4efd namespace=team-a \u7684 kubeconfig\ntmp=$(mktemp -d); chmod 700 \"$tmp\"\ncp ~/.kube/config \"$tmp/team-a.yaml\"; chmod 600 \"$tmp/team-a.yaml\"\nkubectl --kubeconfig \"$tmp/team-a.yaml\" config set-context --current --namespace=team-a\n\n# 2. \u4f5c\u4e3a\u65b0\u6761\u76ee\u5bfc\u5165\uff08import \u53ea\u65b0\u589e\u6761\u76ee\uff0c\u4e0d\u6539\u5168\u5c40\u9ed8\u8ba4\u3001\u4e0d\u6539\u6e90\u6587\u4ef6\uff1b\u4f1a\u9884\u89c8\u5e76\u8981\u4f60\u786e\u8ba4\uff09\nkubenav import --name 198.51.100.99-team-a --no-edit \"$tmp/team-a.yaml\"\n\n# 3. \u53ea\u5207\u5f53\u524d zsh \u4f1a\u8bdd\uff08\u9700\u8981 kubenav \u7684 zsh \u5305\u88c5\u51fd\u6570\uff09\nkubenav -e 198.51.100.99-team-a\n\n# 4. \u9a8c\u8bc1\nkubenav current --get-config-name     # \u671f\u671b\uff1a198.51.100.99-team-a\nkubenav current --get-namespace       # \u671f\u671b\uff1ateam-a\n```\n\n- \u5148\u786e\u8ba4\u63d2\u4ef6\u5df2\u52a0\u8f7d\uff1a`type kubenav` \u5e94\u663e\u793a\u4e3a shell \u51fd\u6570\u800c**\u4e0d\u662f**\u4e8c\u8fdb\u5236\u8def\u5f84\u3002\u6ca1\u6709\u63d2\u4ef6\u65f6 `-e` \u53ea\u4f1a\u6253\u5370\u4e00\u4e2a\u8def\u5f84\uff0c\u6539\u4e0d\u4e86\u5f53\u524d shell\u3002\n- \u4e4b\u540e\u5728\u8fd9\u4e2a\u6761\u76ee\u4e0a\u8dd1 `kubenav ns <\u5176\u4ed6>` \u53ea\u5f71\u54cd\u8fd9\u4e2a\u6761\u76ee\uff0c`caas-system` \u7684\u90a3\u4e2a\u6761\u76ee\u548c\u5168\u5c40\u9ed8\u8ba4\u90fd\u4e0d\u52a8\u3002\n- \u65b0\u5f00\u7684\u7ec8\u7aef\u9ed8\u8ba4\u4ecd\u662f `caas-system`\uff08`KUBECONFIG` \u4e3a\u7a7a \u2192 \u5168\u5c40\u9ed8\u8ba4\uff09\uff0c\u7b26\u5408\"\u4e0d\u5f71\u54cd\u4ee5\u540e\u65b0\u5f00\u7684\u7ec8\u7aef\"\u3002\n- \u4ee3\u4ef7\uff1a\u540c\u4e00\u96c6\u7fa4\u4f1a\u6709\u4e24\u6761\u8bb0\u5f55\u3001\u51ed\u636e\u5404\u5b58\u4e00\u4efd\uff0c\u540e\u7eed\u8f6e\u6362/\u5237\u65b0\u8981\u7ef4\u62a4\u4e24\u5904\u3002\u5efa\u8bae\u52a0\u6807\u8bb0\u4fbf\u4e8e\u533a\u5206\uff0c\u4f8b\u5982 `kubenav edit 198.51.100.99-team-a` \u8bbe `group=team-a` \u6216 `tags=team-a`\uff0c`ls` \u91cc\u5c31\u4e0d\u4f1a\u8ba4\u9519\u3002\n\n---\n\n## \u600e\u4e48\u9009\n\n| \u573a\u666f | \u9009\u62e9 |\n| --- | --- |\n| \u5c31\u8fd9\u4e2a\u7ec8\u7aef\u4e34\u65f6\u5e72\u6d3b\uff0c\u5173\u6389\u5373\u7ed3\u675f | \u65b9\u6848 A\uff08\u79c1\u6709\u526f\u672c\uff0c\u96f6\u5e93\u6539\u52a8\uff0c\u6700\u597d\u56de\u9000\uff09 |\n| \u957f\u671f\u5728\u8fd9\u4e2a\u96c6\u7fa4\u56fa\u5b9a\u7528 team-a\uff0c\u591a\u7ec8\u7aef\u5206\u522b\u5207\u5165 | \u65b9\u6848 B\uff08\u72ec\u7acb\u6761\u76ee + `-e`\uff09 |\n| \u53ea\u662f\u5076\u5c14\u4e00\u4e24\u6761\u547d\u4ee4 | \u90fd\u4e0d\u7528\u6539\u914d\u7f6e\uff1a`kubectl -n team-a \u2026` |\n\n## \u4e0d\u8981\u505a\u7684\u4e8b\n\n- \u4e0d\u8981\u4e3a\u4e86\"\u53ea\u6539\u672c\u7ec8\u7aef\"\u53bb\u8dd1 `kubenav ns team-a`\u2014\u2014\u5b83\u662f\u5171\u4eab\u5199\u5165\u3002\n- \u4e0d\u8981\u624b\u6539 `~/.config/kswitch/configs/<ID>.yaml`\uff1a\u4f1a\u89e6\u53d1 digest mismatch\uff0c\u5bfc\u81f4 `ns`\u3001`backup`\u3001\u5237\u65b0\u5168\u90e8\u88ab\u62d2\uff0c\u53ea\u80fd\u4ece\u5907\u4efd\u6062\u590d\u3002\u65b9\u6848 A \u590d\u5236\u7684\u662f\u526f\u672c\uff0c\u4e0d\u89e6\u78b0\u53d7\u7ba1\u6587\u4ef6\u3002\n- \u82e5\u5df2\u7ecf\u8bef\u8dd1\u8fc7 `kubenav ns team-a`\uff1a`kubenav ns caas-system` \u628a\u5b83\u6539\u56de\u53bb\uff08\u540c\u6837\u4f1a\u5f71\u54cd\u6240\u6709\u7528\u8be5\u6761\u76ee\u7684\u7ec8\u7aef\uff0c\u4f46\u8fd9\u662f\u6062\u590d\u539f\u72b6\u7684\u6b63\u786e\u505a\u6cd5\uff09\uff0c\u518d\u6309\u4e0a\u9762\u7684\u65b9\u6848\u505a\u9694\u79bb\u3002\n"}], "grading": null}, {"id": "eval-0-without_skill", "prompt": "\u6211\u53ea\u60f3\u5728\u8fd9\u4e2a\u7ec8\u7aef\u91cc\u628a namespace \u6362\u6210 team-a\uff0c\u4e0d\u8981\u5f71\u54cd\u6211\u5176\u4ed6\u7ec8\u7aef\u548c\u4ee5\u540e\u65b0\u5f00\u7684\u7ec8\u7aef\u3002kubenav ns team-a \u80fd\u505a\u5230\u5417\uff1f\u5982\u679c\u4e0d\u80fd\uff0c\u5e2e\u6211\u8bbe\u8ba1\u4e00\u4e2a\u53ef\u884c\u7684\u505a\u6cd5\u3002", "eval_id": 0, "outputs": [{"name": "answer.md", "type": "text", "content": "# `kubenav ns team-a` \u80fd\u53ea\u5f71\u54cd\u5f53\u524d\u7ec8\u7aef\u5417\uff1f\n\n## \u7ed3\u8bba\n\n**\u4e0d\u80fd\u3002** `kubenav ns` \u6ca1\u6709\u201c\u4ec5\u5f53\u524d\u4f1a\u8bdd\u201d\u5f00\u5173\uff0c\u5b83\u5199\u5165\u7684\u662f\u5f53\u524d\u751f\u6548\u7684 kubeconfig\uff08`~/.kube/config`\uff09\u548c\u6258\u7ba1\u6761\u76ee\uff0c\u5c5e\u4e8e**\u5168\u5c40\u3001\u6301\u4e45**\u7684\u4fee\u6539\uff1a\u540c\u4e00\u53f0\u673a\u5668\u4e0a\u7684\u5176\u4ed6\u7ec8\u7aef\u4e0b\u4e00\u6b21\u6267\u884c `kubectl` \u5c31\u4f1a\u8bfb\u5230 `team-a`\uff0c\u4ee5\u540e\u65b0\u5f00\u7684\u7ec8\u7aef\u4e5f\u662f `team-a`\u3002\n\n\u5bf9\u7167\u5e2e\u52a9\u53ef\u4ee5\u786e\u8ba4\u8fd9\u4e00\u70b9\uff1a\n\n```\n  kubenav ns [\u547d\u540d\u7a7a\u95f4]                \u5207\u6362\u5f53\u524d\u751f\u6548\u7684\u547d\u540d\u7a7a\u95f4\n  kubenav use [\u540d\u79f0|ID]              \u5207\u6362\u73af\u5883\uff1b-e \u9700\u8981 zsh \u5305\u88c5\u51fd\u6570\n    -e, --env                \u5207\u6362\u5f53\u524d zsh \u4f1a\u8bdd\n```\n\n`use` \u660e\u786e\u63d0\u4f9b\u4e86 `-e`\uff08\u53ea\u5207\u5f53\u524d zsh \u4f1a\u8bdd\uff09\uff0c\u800c `ns` **\u6ca1\u6709\u4efb\u4f55\u4f1a\u8bdd\u7ea7\u9009\u9879**\u3002\u518d\u770b\u5f53\u524d\u72b6\u6001\uff1a\n\n```\n$ kubenav current\n\u4e0a\u4e0b\u6587\uff1akubernetes-admin@kubernetes\n\u547d\u540d\u7a7a\u95f4\uff1acaas-system\n\u914d\u7f6e\u6587\u4ef6\uff08\u6309\u4f18\u5148\u7ea7\uff09\uff1a/Users/example/.kube/config\n\u751f\u6548\u4e0a\u4e0b\u6587\u6765\u6e90\uff1a/Users/example/.kube/config\n\u6258\u7ba1\u6761\u76ee\uff1a198.51.100.99 (b73129fcef470f0c9822d6c245d1734b)\n$ kubenav ls\n... b73129fcef470f0c9822d6c245d1734b  198.51.100.99 ... \u547d\u540d\u7a7a\u95f4 caas-system\n```\n\n`kubenav ns team-a` \u6539\u7684\u662f\u8fd9\u4e2a\u6258\u7ba1\u6761\u76ee + `~/.kube/config` \u91cc context \u7684 `namespace` \u5b57\u6bb5\u3002`kubectl` \u6bcf\u6761\u547d\u4ee4\u90fd\u4f1a\u91cd\u65b0\u8bfb\u6587\u4ef6\uff0c\u6240\u4ee5\u5176\u4ed6\u7ec8\u7aef\u4f1a\u7acb\u523b\u8ddf\u7740\u53d8\u6210 `team-a`\uff1b\u800c\u4e14\u8fd9\u4e0d\u662f\u201c\u4e34\u65f6\u8bbe\u7f6e\u201d\uff0c\u8981\u6062\u590d\u5f97\u518d\u5168\u5c40\u6267\u884c\u4e00\u6b21 `kubenav ns caas-system`\uff08\u53c8\u4f1a\u5f71\u54cd\u5230\u6240\u6709\u4eba\uff09\u3002\n\n\u987a\u5e26\u8bf4\u660e\uff1a`team-a` \u672c\u8eab\u662f\u5408\u6cd5\u547d\u540d\u7a7a\u95f4\u540d\uff08\u5c0f\u5199\u5b57\u6bcd\u3001\u6570\u5b57\u3001\u8fde\u5b57\u7b26\uff0c\u9996\u5c3e\u662f\u5b57\u6bcd\uff09\uff0c`ns` \u4e0d\u4f1a\u56e0\u4e3a\u5b83\u62a5\u9519\u2014\u2014\u8fd9\u91cc\u7684\u95ee\u9898\u53ea\u662f\u4f5c\u7528\u8303\u56f4\uff0c\u4e0d\u662f\u540d\u79f0\u3002\n\n## \u53ef\u884c\u505a\u6cd5\uff1a\u53ea\u5728\u5f53\u524d\u7ec8\u7aef\u8986\u76d6 namespace\n\n\u601d\u8def\uff1a`kubectl` \u8ba4 `KUBECONFIG` \u73af\u5883\u53d8\u91cf\uff08\u652f\u6301\u5192\u53f7\u5206\u9694\u7684\u591a\u6587\u4ef6\u5408\u5e76\uff0c**\u524d\u9762\u6587\u4ef6\u7684\u540c\u540d\u5bf9\u8c61\u4f18\u5148**\uff09\u3002\u5728\u5f53\u524d\u7ec8\u7aef\u91cc\u5bfc\u51fa `KUBECONFIG`\uff0c\u6307\u5411\u4e00\u4e2a\u201c\u53ea\u6539\u4e86 namespace\u201d\u7684\u5c0f\u8986\u76d6\u6587\u4ef6\u518d\u63a5\u4e0a\u539f\u914d\u7f6e\uff0c`~/.kube/config` \u4e00\u4e2a\u5b57\u8282\u90fd\u4e0d\u6539\uff0c\u56e0\u6b64\u4e0d\u5f71\u54cd\u5176\u4ed6\u7ec8\u7aef\u548c\u4ee5\u540e\u65b0\u5f00\u7684\u7ec8\u7aef\u3002\n\n### \u65b9\u6848 A\uff08\u63a8\u8350\uff09\uff1a\u8986\u76d6\u6587\u4ef6 + \u4f1a\u8bdd\u5185 `KUBECONFIG`\n\n1. \u53d6\u5f53\u524d context / cluster / user \u5f15\u7528\u540d\uff1a\n\n```sh\nkubenav current --get-context   # kubernetes-admin@kubernetes\nkubenav current --get-cluster   # kubernetes\nkubenav current --get-user      # kubernetes-admin\n```\n\n2. \u751f\u6210\u8986\u76d6\u6587\u4ef6\uff08\u4e0d\u590d\u5236\u4efb\u4f55\u8bc1\u4e66\u3001token\uff09\uff1a\n\n```sh\ncat > ~/.kube/ns-team-a.yaml <<'YAML'\napiVersion: v1\nkind: Config\ncurrent-context: kubernetes-admin@kubernetes\ncontexts:\n- name: kubernetes-admin@kubernetes\n  context:\n    cluster: kubernetes\n    user: kubernetes-admin\n    namespace: team-a\nYAML\nchmod 600 ~/.kube/ns-team-a.yaml\n```\n\n3. \u53ea\u5728**\u5f53\u524d\u7ec8\u7aef**\u5bfc\u51fa\uff08\u4e0d\u8981\u5199\u8fdb `~/.zshrc`\uff09\uff1a\n\n```sh\nexport KUBECONFIG=$HOME/.kube/ns-team-a.yaml:$HOME/.kube/config\n```\n\n4. \u5728\u5f53\u524d\u7ec8\u7aef\u9a8c\u8bc1\uff1a\n\n```sh\nkubectl config view --minify -o jsonpath='{..namespace}'   # team-a\nkubectl get ns                                              # \u5e94\u5f53\u80fd\u6b63\u5e38\u8bbf\u95ee\n```\n\n\u5df2\u7ecf\u9a8c\u8bc1\u8fc7\u7684\u5173\u952e\u884c\u4e3a\uff08`kubectl` v1.37.3\uff09\uff1a\u5408\u5e76\u65f6**\u540c\u540d context \u662f\u6574\u4f53\u8986\u76d6\uff0c\u4e0d\u662f\u5b57\u6bb5\u7ea7\u5408\u5e76**\u3002\u4e5f\u5c31\u662f\u8bf4\u8986\u76d6\u6587\u4ef6\u91cc\u5fc5\u987b\u628a `cluster`\u3001`user` \u4e00\u8d77\u5199\u5168\uff1b\u53ea\u5199 `namespace: team-a` \u4f1a\u5f97\u5230 `{\"cluster\":\"\",\"namespace\":\"team-a\",\"user\":\"\"}` \u8fd9\u79cd\u574f\u914d\u7f6e\u3002\n\n- \u4f18\u70b9\uff1a\u4e0d\u590d\u5236\u51ed\u636e\uff1b`~/.kube/config` \u7531 kubenav \u7ee7\u7eed\u7ef4\u62a4\u65f6\uff08\u6362\u8bc1\u4e66\u3001\u5237\u65b0\u6761\u76ee\uff09\u4ecd\u7136\u81ea\u52a8\u751f\u6548\u3002\n- \u4ee3\u4ef7\uff1a\u591a\u4e00\u4e2a\u624b\u5199\u6587\u4ef6\uff1b\u5982\u679c\u54ea\u5929 kubenav \u628a context \u6539\u540d\u4e86\uff0c\u8986\u76d6\u6587\u4ef6\u8981\u8ddf\u7740\u6539\u3002\n\n### \u65b9\u6848 B\uff1a\u4f1a\u8bdd\u5185\u590d\u5236\u4e00\u4efd\u5b8c\u6574 kubeconfig\n\n\u914d\u7f6e\u8f83\u590d\u6742\uff08\u591a context\u3001`file:` \u76f8\u5bf9\u8def\u5f84\u5f15\u7528\u8bc1\u4e66\uff09\u65f6\u66f4\u7701\u5fc3\uff0c\u4e00\u6b21\u6027\u751f\u6210\u81ea\u5305\u542b\u526f\u672c\uff1a\n\n```sh\nexport KUBESESS=$(mktemp -d \"${TMPDIR:-/tmp}/kubesess.XXXXXX\")\nchmod 700 \"$KUBESESS\"\nkubectl config view --raw --flatten --minify > \"$KUBESESS/config\"\nchmod 600 \"$KUBESESS/config\"\nexport KUBECONFIG=\"$KUBESESS/config\"\nkubectl config set-context --current --namespace=team-a\n```\n\n\u8bf4\u660e\uff1a\n- `--raw` \u4fdd\u7559\u8bc1\u4e66/\u5bc6\u94a5\u6570\u636e\uff08\u4e0d\u52a0\u4f1a\u88ab REDACTED\uff09\uff1b`--flatten` \u628a `file:` \u5f15\u7528\u5185\u8054\uff0c\u526f\u672c\u624d\u81ea\u5305\u542b\uff1b`--minify` \u53ea\u4fdd\u7559\u5f53\u524d context\uff08\u5982\u679c\u9700\u8981\u4f1a\u8bdd\u5185\u8fd8\u80fd\u5207 context\uff0c\u53bb\u6389\u5b83\uff09\u3002\n- `--flatten` \u4e0d\u4f1a\u5185\u8054 `exec` \u8ba4\u8bc1\u63d2\u4ef6\uff0c\u82e5\u51ed\u636e\u8d70 `exec`\uff08\u5982\u4e91\u5382\u5546 CLI\uff09\uff0c\u547d\u4ee4\u91cc\u7684\u76f8\u5bf9\u8def\u5f84\u4f1a\u5931\u6548\uff0c\u9700\u8981\u6539\u6210\u7edd\u5bf9\u8def\u5f84\uff0c\u6216\u76f4\u63a5\u7528\u65b9\u6848 A\u3002\n- \u526f\u672c\u542b\u660e\u6587\u51ed\u636e\uff0c\u653e\u5728 700 \u76ee\u5f55\u3001600 \u6587\u4ef6\uff1b\u4f1a\u8bdd\u7ed3\u675f\u6e05\u7406\uff1a`rm -rf \"$KUBESESS\"`\uff08\u4e5f\u53ef\u4ee5\u628a `export KUBECONFIG=` \u6e05\u6389\uff09\u3002\n\n### \u65b9\u6848 C\uff1a\u4e0d\u6539\u914d\u7f6e\uff0c\u53ea\u5728\u547d\u4ee4/\u51fd\u6570\u5c42\u9762\u5e26 `-n`\n\n\u53ea\u8dd1\u51e0\u6761\u547d\u4ee4\u65f6\u6700\u8f7b\uff1a\n\n```sh\nkubectl -n team-a get pods\n# \u6216\u8005\u672c\u7ec8\u7aef\u5185\u5b9a\u4e49\u4e00\u4e2a\u5305\u88c5\u51fd\u6570\nk() { command kubectl -n team-a \"$@\"; }\n```\n\n\u7f3a\u70b9\u662f\u6bcf\u4e2a\u8c03\u7528\u70b9\u90fd\u5f97\u8bb0\u5f97\u5e26\uff08\u6216\u7528\u5305\u88c5\u51fd\u6570\uff09\uff0c\u4e0d\u662f\u201c\u8fd9\u4e2a\u7ec8\u7aef\u7684\u9ed8\u8ba4\u884c\u4e3a\u201d\u3002\n\n## \u9694\u79bb\u6027\u9a8c\u8bc1\n\n\u5728\u540c\u4e00\u7ec8\u7aef\uff1a\n\n```sh\nkubectl config view --minify -o jsonpath='{..namespace}'   # team-a\n```\n\n\u53e6\u5f00\u4e00\u4e2a**\u6ca1\u6709**\u5bfc\u51fa `KUBECONFIG` \u7684\u7ec8\u7aef\uff1a\n\n```sh\nkubectl config view --minify -o jsonpath='{..namespace}'   # \u4ecd\u662f caas-system\nkubenav current --get-namespace                            # \u4ecd\u662f caas-system\n```\n\n\u518d\u65b0\u5f00\u4e00\u4e2a\u7ec8\u7aef\u786e\u8ba4\u540c\u6837\u8fd8\u662f `caas-system`\uff0c\u5c31\u8bf4\u660e\u53ea\u5f71\u54cd\u4e86\u76ee\u6807\u7ec8\u7aef\u3002\n\n## \u6ce8\u610f\u4e8b\u9879\n\n- \u5bfc\u51fa `KUBECONFIG` \u4e4b\u540e\uff0c**\u8fd9\u4e2a\u7ec8\u7aef\u91cc\u7684 `kubenav` \u4e5f\u4f1a\u8bfb\u8fd9\u4efd\u5408\u5e76\u914d\u7f6e**\uff08\u5b9e\u6d4b\uff1a`KUBECONFIG` \u6307\u5411\u4e0d\u5b58\u5728\u7684\u6587\u4ef6\u65f6\uff0c`kubenav current` \u76f4\u63a5\u62a5\u201c\u5f53\u524d\u6216\u6240\u9009\u4e0a\u4e0b\u6587\u4e0d\u5b58\u5728\u201d\uff09\u3002\u6240\u4ee5\u8fd9\u4e2a\u7ec8\u7aef\u91cc\u6267\u884c `kubenav current --get-namespace` \u4f1a\u663e\u793a `team-a`\uff0c\u8fd9\u662f\u73af\u5883\u53d8\u91cf\u5e26\u6765\u7684\u89c6\u56fe\uff0c\u4e0d\u4ee3\u8868\u5168\u5c40\u88ab\u6539\u4e86\uff1b\u8981\u7ba1\u7406\u5168\u5c40\u9ed8\u8ba4\uff08`kubenav ns` / `use` / `edit` \u7b49\uff09\uff0c\u8bf7\u5728\u6ca1\u5bfc\u51fa `KUBECONFIG` \u7684\u7ec8\u7aef\u91cc\u64cd\u4f5c\uff0c\u907f\u514d\u641e\u4e0d\u6e05\u6539\u7684\u662f\u5e93\u8fd8\u662f\u4f1a\u8bdd\u526f\u672c\u3002\n- \u5343\u4e07\u4e0d\u8981\u628a `export KUBECONFIG=...` \u5199\u8fdb `~/.zshrc`/`~/.zprofile`\uff0c\u90a3\u7b49\u4e8e\u628a\u201c\u53ea\u5f71\u54cd\u672c\u7ec8\u7aef\u201d\u53d8\u6210\u201c\u5f71\u54cd\u6240\u6709\u65b0\u7ec8\u7aef\u201d\u3002\n- \u82e5\u5df2\u7ecf\u6267\u884c\u8fc7 `kubenav ns team-a`\uff0c\u56de\u6eda\u4e5f\u662f\u5168\u5c40\u7684\uff1a`kubenav ns caas-system`\u3002\u6062\u590d\u540e\u5404\u7ec8\u7aef\u548c\u65b0\u7ec8\u7aef\u90fd\u4f1a\u56de\u5230 `caas-system`\u3002\n- \u65b9\u6848 A/B \u90fd\u662f\u7eaf\u672c\u5730 `kubectl` \u4fa7\u624b\u6bb5\uff0c\u4e0d\u5199\u5165 kubenav \u7684\u6258\u7ba1\u5e93\uff0c\u4e5f\u4e0d\u4f1a\u6539\u52a8 `kubenav ls` \u91cc\u90a3\u6761\u76ee\u7684\u547d\u540d\u7a7a\u95f4\u5b57\u6bb5\u3002\n"}], "grading": null}, {"id": "eval-1-with_skill", "prompt": "kubenav probe \u91cc\u72b6\u6001\u5217\u663e\u793a\u53ef\u7528\uff0c\u4f46\u8eab\u4efd\u68c0\u67e5\u5217\u4e00\u4e2a\u7ec8\u7aef\u663e\u793a\u300c\u63a5\u53e3\u4e0d\u53ef\u7528\u300d\uff0c\u53e6\u4e00\u53f0\u663e\u793a\u300c\u8ba4\u8bc1\u5931\u8d25\u300d\u3002\u8fd9\u4e24\u8005\u5206\u522b\u662f\u4ec0\u4e48\u610f\u601d\uff1f\u5404\u9700\u8981\u6211\u505a\u4ec0\u4e48\uff1f", "eval_id": 1, "outputs": [{"name": "answer.md", "type": "text", "content": "# probe \u91cc\u300c\u72b6\u6001\u53ef\u7528 / \u8eab\u4efd\u5f02\u5e38\u300d\u4e24\u79cd\u63d0\u793a\u7684\u542b\u4e49\n\n\u5148\u8bf4\u7ed3\u8bba\uff1a`probe` \u7684\u72b6\u6001\u5217\u56de\u7b54\u7684\u662f\u300cAPI Server \u80fd\u4e0d\u80fd\u7528\u300d\uff08\u9760 `GET /version`\uff09\uff0c\u8eab\u4efd\u5217\u53ea\u662f\u9644\u5e26\u4fe1\u606f\uff08\u9760 `SelfSubjectReview`\uff09\u3002\u4e24\u5217\u6d4b\u7684\u4e0d\u662f\u4e00\u56de\u4e8b\uff0c\u6240\u4ee5\u5b8c\u5168\u53ef\u80fd\u72b6\u6001\u53ef\u7528\u3001\u8eab\u4efd\u5217\u62a5\u8b66\u3002\n\n- **\u63a5\u53e3\u4e0d\u53ef\u7528** = \u96c6\u7fa4\u592a\u8001/\u7981\u7528\u4e86\u8eab\u4efd\u56de\u663e\u63a5\u53e3\uff0c**\u4e0d\u662f\u6545\u969c\uff0c\u4e0d\u7528\u5904\u7406**\u3002\n- **\u8ba4\u8bc1\u5931\u8d25** = \u51ed\u636e\u88ab API Server \u62d2\u7edd\uff08401\uff09\uff0c**\u8fd9\u4e00\u884c\u662f\u771f\u5931\u8d25\uff0c\u9700\u8981\u4f60\u6362/\u5237\u65b0\u51ed\u636e**\u3002\n\n---\n\n## \u72b6\u6001\u5217\u4e3a\u300c\u53ef\u7528\u300d\u610f\u5473\u7740\u4ec0\u4e48\uff0c\u4ee5\u53ca\u4e3a\u4ec0\u4e48\u80fd\u548c\u8eab\u4efd\u5217\u4e0d\u4e00\u81f4\n\n`/version` \u8fd9\u4e2a\u63a5\u53e3\u5728\u591a\u6570\u96c6\u7fa4\u4e0a\u5141\u8bb8\u533f\u540d\u8bbf\u95ee\uff08\u6216\u81f3\u5c11\u4e0d\u6821\u9a8c\u7528\u6237\u8eab\u4efd\uff09\uff0c\u6240\u4ee5\u53ea\u8981\u7f51\u7edc\u901a\u3001TLS \u63e1\u624b\u6210\u529f\u3001API Server \u8fdb\u7a0b\u6b63\u5e38\u5e94\u7b54\uff0c\u72b6\u6001\u5217\u5c31\u662f `available`\u3002\u5b83\u8bc1\u660e\u7684\u53ea\u6709\u8fd9\u4e9b\uff1a\n\n- \u5730\u5740\u548c\u7aef\u53e3\u53ef\u8fbe\uff0c\u6ca1\u6709\u88ab\u9632\u706b\u5899/\u4ee3\u7406\u6321\u4f4f\uff1b\n- \u8bc1\u4e66\u94fe\u80fd\u9a8c\u8bc1\u901a\u8fc7\uff08\u5426\u5219\u4f1a\u662f `TLS error`\uff09\uff1b\n- \u670d\u52a1\u7aef\u8fd4\u56de\u4e86\u5408\u6cd5\u7684\u7248\u672c\u4fe1\u606f\u3002\n\n\u5b83**\u4e0d\u8bc1\u660e**\u4f60\u5e26\u7684 token/\u8bc1\u4e66\u6709\u6548\uff0c\u4e5f\u4e0d\u8bc1\u660e\u4f60\u6709\u4efb\u4f55 RBAC \u6743\u9650\u3002\u8eab\u4efd\u5217\u624d\u662f\u62ff\u4f60\u7684\u51ed\u636e\u53bb\u95ee\u300c\u6211\u662f\u8c01\u300d\uff0c\u6240\u4ee5\u4e24\u5217\u51fa\u73b0\u5206\u6b67\u662f\u6b63\u5e38\u7684\u3002\n\n---\n\n## \u60c5\u51b5\u4e00\uff1a\u8eab\u4efd\u68c0\u67e5\u5217\u663e\u793a\u300c\u63a5\u53e3\u4e0d\u53ef\u7528\u300d\n\n\u5bf9\u5e94\u82f1\u6587\u8f93\u51fa `identity review API unavailable`\u3002\n\n**\u542b\u4e49**\uff1a\u96c6\u7fa4\u4e0a\u4e0d\u5b58\u5728 `SelfSubjectReview` \u8fd9\u4e2a\u63a5\u53e3\uff0c\u6216\u8005\u5f53\u524d\u8eab\u4efd\u6ca1\u6743\u9650\u8bbf\u95ee\u5b83\u3002\u5e38\u89c1\u4e8e 1.27 \u53ca\u66f4\u65e9\u7684\u96c6\u7fa4\uff0c\u4ee5\u53ca\u90e8\u5206\u6258\u7ba1\u96c6\u7fa4/\u88c1\u526a\u8fc7\u7684\u53d1\u884c\u7248\u3002kubenav \u4f1a\u6309 `v1 \u2192 v1beta1 \u2192 v1alpha1` \u4f9d\u6b21\u5c1d\u8bd5\uff0c\u53ea\u6709\u9047\u5230 `404/405/410`\uff08\u63a5\u53e3\u4e0d\u5b58\u5728/\u65b9\u6cd5\u4e0d\u652f\u6301/\u5df2\u79fb\u9664\uff09\u624d\u964d\u7ea7\uff1b\u4e09\u4e2a\u7248\u672c\u90fd\u6ca1\u6709\uff0c\u5c31\u663e\u793a\u8fd9\u6761\u63d0\u793a\u3002\n\n**\u9700\u8981\u4f60\u505a\u4ec0\u4e48**\uff1a\u4ec0\u4e48\u90fd\u4e0d\u7528\u505a\u3002\n\n- \u8fd9\u662f\u4e00\u6761\u4fe1\u606f\u6027\u63d0\u793a\uff0c\u4e0d\u662f\u9519\u8bef\uff1a\u72b6\u6001\u5217\u4ecd\u7136\u662f `available`\uff0c`probe` \u9000\u51fa\u7801\u662f `0`\uff1b\n- \u53ea\u6709\u8eab\u4efd\u68c0\u67e5\u8fd4\u56de `401` \u624d\u7b97\u5931\u8d25\uff0c\u63a5\u53e3\u7f3a\u5931\u4e0d\u7b97\uff1b\n- \u5982\u679c\u4f60\u786e\u5b9e\u60f3\u77e5\u9053\u5f53\u524d\u8eab\u4efd\uff0c\u53ef\u4ee5\u7ed5\u8fc7 probe\uff0c\u81ea\u5df1\u95ee\u96c6\u7fa4\uff1a\n  - \u8f83\u65b0\u96c6\u7fa4\uff1a`kubectl auth whoami`\n  - \u8001\u96c6\u7fa4\u770b\u4e0d\u4e86\u300c\u6211\u662f\u8c01\u300d\uff0c\u53ea\u80fd\u770b\u80fd\u5e72\u4ec0\u4e48\uff1a`kubectl auth can-i --list`\n\n**\u552f\u4e00\u503c\u5f97\u7559\u610f\u7684\u573a\u666f**\uff1a\u5982\u679c\u8fd9\u53f0\u673a\u5668\u4e0a\u7684\u96c6\u7fa4\u5176\u5b9e\u662f\u65b0\u7248\u672c\uff08\u22651.28\uff09\uff0c\u5374\u4ecd\u7136\u62a5\u63a5\u53e3\u4e0d\u53ef\u7528\uff0c\u90a3\u901a\u5e38\u4e0d\u662f\u7248\u672c\u95ee\u9898\uff0c\u800c\u662f `system:basic-user` \u4e4b\u7c7b\u7684\u57fa\u7840 ClusterRole \u88ab\u6536\u7d27\u4e86\u2014\u2014\u8fd9\u662f\u96c6\u7fa4\u4fa7\u7684\u6743\u9650\u8bbe\u8ba1\uff0c\u4e0e\u672c\u673a kubeconfig \u65e0\u5173\uff0c\u4ecd\u7136\u4e0d\u9700\u8981\u4f60\u6539 kubenav \u91cc\u7684\u4efb\u4f55\u4e1c\u897f\u3002\n\n---\n\n## \u60c5\u51b5\u4e8c\uff1a\u8eab\u4efd\u68c0\u67e5\u5217\u663e\u793a\u300c\u8ba4\u8bc1\u5931\u8d25\u300d\n\n\u5bf9\u5e94\u82f1\u6587\u8f93\u51fa `authentication failed`\uff08`SelfSubjectReview` \u8fd4\u56de `401`\uff09\u3002\n\n**\u542b\u4e49**\uff1a\u7f51\u7edc\u3001TLS\u3001API Server \u90fd\u6b63\u5e38\uff08\u5426\u5219\u72b6\u6001\u5217\u5148\u62a5\u9519\u4e86\uff09\uff0c\u95ee\u9898\u51fa\u5728**\u4f60\u8fd9\u4efd kubeconfig \u91cc\u5e26\u7684\u51ed\u636e\u672c\u8eab\u4e0d\u88ab\u63a5\u53d7**\u3002\u5178\u578b\u539f\u56e0\uff1a\n\n1. token \u8fc7\u671f\uff08\u4e91\u5382\u5546\u6258\u7ba1\u96c6\u7fa4\u7684\u77ed\u671f token \u6700\u5e38\u89c1\uff0c\u4e00\u822c 15 \u5206\u949f\u5230\u51e0\u5c0f\u65f6\uff09\uff1b\n2. \u5ba2\u6237\u7aef\u8bc1\u4e66\u8fc7\u671f\uff0c\u6216\u8bc1\u4e66\u91cc\u7684 CN/O \u4e0e\u96c6\u7fa4\u7684\u8ba4\u8bc1\u914d\u7f6e\u4e0d\u5339\u914d\uff1b\n3. \u8be5 entry \u7684\u7528\u6237\u662f\u4ece\u522b\u5904\u62f7\u6765\u7684\u3001\u6307\u5411\u5df2\u5220\u9664\u6216\u5df2\u8f6e\u6362\u7684 ServiceAccount/\u7528\u6237\uff1b\n4. \u539f kubeconfig \u4f9d\u8d56 `exec` \u6216 `auth-provider` \u63d2\u4ef6\u52a8\u6001\u53d6 token\uff0c\u800c **kubenav \u5728 import / probe / backup / namespace \u5217\u4e3e\u65f6\u4e00\u5f8b\u4e0d\u6267\u884c\u8fd9\u4e9b\u5916\u90e8\u7a0b\u5e8f**\u2014\u2014\u4e8e\u662f\u8bf7\u6c42\u5e26\u7740\u7a7a\u51ed\u636e\u6216\u8fc7\u671f\u51ed\u636e\u53d1\u51fa\u53bb\uff0c\u5f97\u5230 401\u3002\n\n**\u9700\u8981\u4f60\u505a\u4ec0\u4e48**\uff1a\u66ff\u6362\u6216\u5237\u65b0\u51ed\u636e\uff0c\u800c\u4e0d\u662f\u6539 kubenav \u7684\u5e93\u7ed3\u6784\u3002\n\n1. \u5148\u5728\u96c6\u7fa4\u4fa7\u91cd\u65b0\u767b\u5f55\uff0c\u62ff\u5230\u65b0\u7684 token \u6216\u8bc1\u4e66\uff08\u4e91 CLI \u7684 `get-credentials`\u3001\u96c6\u7fa4\u53d1\u7684 kubeconfig\u3001\u6216\u91cd\u65b0\u7b7e\u53d1\u8bc1\u4e66\uff09\u3002\n2. \u56de\u5230\u672c\u673a\u5237\u65b0\u8fd9\u4e2a entry\uff0c\u4fdd\u6301 ID\u3001\u5206\u7ec4\u3001\u6807\u7b7e\u4e0d\u53d8\uff1a\n\n   ```sh\n   kubenav import --refresh <\u65b0\u7684\u6216\u539f\u6765\u7684 kubeconfig \u6587\u4ef6>\n   ```\n\n   `--refresh` \u4f1a\u4fdd\u7559 ID\u3001\u8def\u5f84\u548c\u7ba1\u7406\u5143\u6570\u636e\uff0c\u540c\u65f6\u6e05\u6389\u65e7\u7684 probe \u7ed3\u679c\uff0c\u6b63\u597d\u5bf9\u5e94\u300c\u51ed\u636e\u6362\u4e86\u3001\u5386\u53f2\u63a2\u6d4b\u7ed3\u8bba\u4f5c\u5e9f\u300d\u3002\n3. \u91cd\u65b0\u786e\u8ba4\uff1a\n\n   ```sh\n   kubenav probe <\u540d\u79f0|ID>\n   ```\n\n   \u72b6\u6001\u548c\u8eab\u4efd\u90fd\u6b63\u5e38\u5373\u5b8c\u6210\uff1b\u53ea\u6709\u8eab\u4efd\u5217\u53d8\u6b63\u5e38\u3001\u72b6\u6001\u4ecd\u53ef\u7528\uff0c\u5219\u8bf4\u660e\u51ed\u636e\u5df2\u751f\u6548\u3002\n\n\u8865\u5145\u51e0\u70b9\u5224\u65ad\u53e3\u5f84\uff1a\n\n- \u8fd9\u4e00\u884c\u5728\u811a\u672c\u91cc\u662f**\u771f\u5931\u8d25**\uff1a`probe` \u5bf9\u300c\u670d\u52a1\u4e0d\u53ef\u7528\u300d\u6216\u300c\u8eab\u4efd\u8fd4\u56de 401\u300d\u5224\u5b9a\u4e3a\u5931\u8d25\uff0c\u9000\u51fa\u7801\u975e `0`\uff0cCI/\u5de1\u68c0\u5e94\u5f53\u636e\u6b64\u544a\u8b66\uff0c\u4e0d\u80fd\u5f53\u6210\u566a\u97f3\u5ffd\u7565\u3002\n- \u5982\u679c\u4f60\u7684 kubeconfig \u672c\u6765\u9760 `exec` \u63d2\u4ef6\u53d6 token\uff0c\u6ce8\u610f\u6bcf\u6b21\u51ed\u636e\u8fc7\u671f\u540e\u90fd\u8981\u5728**\u5916\u90e8**\u5148\u5b8c\u6210\u767b\u5f55\uff0c\u518d `--refresh` \u628a\u65b0\u51ed\u636e\u56fa\u5316\u8fdb\u53d7\u7ba1 YAML\uff1b\u4e0d\u8981\u624b\u6539 `~/.config/kswitch` \u4e0b\u7684\u53d7\u7ba1 YAML\uff0c\u6539\u4e86\u4f1a\u89e6\u53d1 digest mismatch\uff0c\u53cd\u800c\u5361\u4f4f refresh\u3001backup \u548c\u547d\u540d\u7a7a\u95f4\u5207\u6362\u3002\n- \u786e\u8ba4\u662f\u51ed\u636e\u95ee\u9898\u8fd8\u662f\u6743\u9650\u95ee\u9898\uff1a401 \u662f\u300c\u6211\u4e0d\u8ba4\u8bc6\u4f60\u300d\uff08\u672c\u60c5\u51b5\uff09\uff0c403/`permission denied` \u662f\u300c\u8ba4\u8bc6\u4f60\u4f46\u4e0d\u8bb8\u4f60\u8fd9\u4e48\u5e72\u300d\uff0c\u540e\u8005\u5c5e\u4e8e RBAC\uff0c\u4e0d\u662f\u6362\u51ed\u636e\u80fd\u89e3\u51b3\u7684\u3002\n\n---\n\n## \u4e24\u53f0\u7ec8\u7aef\u4e3a\u4ec0\u4e48\u4f1a\u4e0d\u4e00\u6837\n\n\u540c\u4e00\u53f0\u673a\u5668\u4e0a\u4e0d\u540c\u7ec8\u7aef\u53ef\u80fd\u751f\u6548\u4e0d\u540c\u7684\u914d\u7f6e\uff1a\u5168\u5c40\u9ed8\u8ba4\u8d70 `~/.kube/config` \u7b26\u53f7\u94fe\u63a5\uff0c\u800c\u4e4b\u524d\u6267\u884c\u8fc7 `kubenav -e` \u7684\u7ec8\u7aef\u4f1a\u5bfc\u51fa\u4e00\u4e2a `KUBECONFIG` \u6307\u5411\u81ea\u5df1\u7684\u4f1a\u8bdd\u914d\u7f6e\uff0c\u4e14\u5b83\u7684\u4f18\u5148\u7ea7\u9ad8\u4e8e\u5168\u5c40\u9ed8\u8ba4\u3002\u6240\u4ee5\u300c\u4e00\u4e2a\u7ec8\u7aef\u63a5\u53e3\u4e0d\u53ef\u7528\u3001\u53e6\u4e00\u4e2a\u8ba4\u8bc1\u5931\u8d25\u300d\u5f88\u6b63\u5e38\u2014\u2014\u5b83\u4eec\u5927\u6982\u7387\u8fde\u7684\u4e0d\u662f\u540c\u4e00\u4e2a\u96c6\u7fa4\uff0c\u6216\u8005\u7528\u7684\u662f\u540c\u4e00\u96c6\u7fa4\u4f46\u4e0d\u540c\u8eab\u4efd\u7684 entry\u3002\n\n\u5bf9\u7167\u529e\u6cd5\uff1a\n\n```sh\nkubenav current        # \u5b9e\u9645\u751f\u6548\u7684\u914d\u7f6e\u3001server\u3001user\u3001namespace\necho $KUBECONFIG       # \u662f\u5426\u88ab\u67d0\u4e2a shell \u8986\u76d6\n```\n\n\u5982\u679c\u786e\u5b9e\u60f3\u8ba9\u67d0\u53f0\u7ec8\u7aef\u56de\u5230\u5168\u5c40\u9ed8\u8ba4\uff0c\u5728\u90a3\u4e2a\u7ec8\u7aef\u91cc `unset KUBECONFIG` \u5373\u53ef\u3002\n\n---\n\n## \u4e00\u53e5\u8bdd\u5bf9\u7167\n\n| \u8eab\u4efd\u5217\u63d0\u793a | \u82f1\u6587 | \u542b\u4e49 | \u8981\u505a\u4ec0\u4e48 |\n| --- | --- | --- | --- |\n| \u63a5\u53e3\u4e0d\u53ef\u7528 | `identity review API unavailable` | \u96c6\u7fa4\u7f3a `SelfSubjectReview`\uff081.27 \u53ca\u66f4\u65e9\u5e38\u89c1\uff09 | \u4e0d\u7528\u5904\u7406\uff0c\u72b6\u6001\u4ecd\u53ef\u7528\u3001\u9000\u51fa\u7801 0\uff1b\u60f3\u67e5\u8eab\u4efd\u7528 `kubectl auth whoami` / `can-i --list` |\n| \u8ba4\u8bc1\u5931\u8d25 | `authentication failed`\uff08401\uff09 | \u51ed\u636e\u88ab\u62d2\u7edd\uff1atoken/\u8bc1\u4e66\u8fc7\u671f\uff0c\u6216\u4f9d\u8d56 exec \u63d2\u4ef6\u800c kubenav \u4e0d\u6267\u884c\u5b83 | \u5916\u90e8\u91cd\u65b0\u767b\u5f55\u62ff\u65b0\u51ed\u636e\uff0c\u518d `kubenav import --refresh`\uff0c\u7136\u540e\u91cd\u8dd1 `probe` |\n\n\u6ce8\u610f `probe` \u7684\u4eba\u7c7b\u53ef\u8bfb\u8868\u683c\u662f\u5c55\u793a\u7528\u8f93\u51fa\uff0c\u6837\u5f0f\u53ef\u80fd\u53d8\uff1b\u811a\u672c\u91cc\u8bf7\u4f9d\u8d56\u9000\u51fa\u7801\uff08`0` \u6210\u529f / `1` \u9519\u8bef / `2` \u53d6\u6d88\uff09\uff0c\u4e0d\u8981\u89e3\u6790\u8868\u683c\u6587\u5b57\u3002\n"}], "grading": null}, {"id": "eval-1-without_skill", "prompt": "kubenav probe \u91cc\u72b6\u6001\u5217\u663e\u793a\u53ef\u7528\uff0c\u4f46\u8eab\u4efd\u68c0\u67e5\u5217\u4e00\u4e2a\u7ec8\u7aef\u663e\u793a\u300c\u63a5\u53e3\u4e0d\u53ef\u7528\u300d\uff0c\u53e6\u4e00\u53f0\u663e\u793a\u300c\u8ba4\u8bc1\u5931\u8d25\u300d\u3002\u8fd9\u4e24\u8005\u5206\u522b\u662f\u4ec0\u4e48\u610f\u601d\uff1f\u5404\u9700\u8981\u6211\u505a\u4ec0\u4e48\uff1f", "eval_id": 1, "outputs": [{"name": "answer.md", "type": "text", "content": "# probe \u91cc\u300c\u72b6\u6001=\u53ef\u7528\u300d\u4f46\u8eab\u4efd\u68c0\u67e5\u5217\u62a5\u9519\uff0c\u5206\u522b\u662f\u4ec0\u4e48\u610f\u601d\n\n## \u5148\u8bf4\u7ed3\u8bba\n\n\u8fd9\u4e24\u5217\u91cf\u7684\u6839\u672c\u4e0d\u662f\u540c\u4e00\u4ef6\u4e8b\uff1a\n\n| \u5217 | \u6d4b\u7684\u662f\u4ec0\u4e48 | \u5f52\u5c5e |\n| --- | --- | --- |\n| \u72b6\u6001 | API Server \u7aef\u70b9\u80fd\u4e0d\u80fd\u8fde\u4e0a\u3001\u80fd\u4e0d\u80fd\u56de\u8bdd\uff08DNS / TCP / TLS / HTTP \u5c42\uff09 | \u96c6\u7fa4 + \u7f51\u7edc |\n| \u8eab\u4efd\u68c0\u67e5 | **\u672c\u673a**\u80fd\u4e0d\u80fd\u7528\u8fd9\u6761\u76ee\u7684\u51ed\u636e\u5b8c\u6210\u4e00\u6b21\u88ab\u670d\u52a1\u7aef\u63a5\u53d7\u7684\u8eab\u4efd\u6821\u9a8c | \u96c6\u7fa4 + **\u672c\u673a\u51ed\u636e\u73af\u5883** |\n\n\u6240\u4ee5\u300c\u72b6\u6001=\u53ef\u7528\u300d\u53ea\u8bc1\u660e**\u5730\u5740\u901a\u3001\u670d\u52a1\u5728**\uff1b\u5b83\u5b8c\u5168\u4e0d\u4ee3\u8868\u4f60\u7684\u51ed\u636e\u80fd\u88ab\u63a5\u53d7\u3002\u8eab\u4efd\u68c0\u67e5\u5217\u624d\u662f\u56de\u7b54\u300c\u6211\u73b0\u5728\u5230\u5e95\u80fd\u4e0d\u80fd\u7528\u8fd9\u4e2a\u73af\u5883\u300d\u3002\n\n| \u8eab\u4efd\u68c0\u67e5\u663e\u793a | \u672c\u8d28 | \u4e00\u53e5\u8bdd |\n| --- | --- | --- |\n| \u901a\u8fc7 | \u51ed\u636e\u88ab\u63a5\u53d7 | \u53ef\u4ee5\u5e72\u6d3b |\n| \u8ba4\u8bc1\u5931\u8d25 | **\u6821\u9a8c\u6267\u884c\u4e86\uff0c\u670d\u52a1\u7aef\u62d2\u7edd\u4e86\u4f60\u7684\u51ed\u636e** | \u6362\u51ed\u636e\uff0c\u522b\u67e5\u7f51\u7edc |\n| \u63a5\u53e3\u4e0d\u53ef\u7528 | **\u6821\u9a8c\u6ca1\u80fd\u6267\u884c\u5b8c\uff0c\u538b\u6839\u6ca1\u5f97\u51fa\u300c\u884c/\u4e0d\u884c\u300d** | \u5148\u4fee\u672c\u673a\u7684\u51ed\u636e\u6765\u6e90\uff0c\u522b\u6025\u7740\u6362 token |\n\n\u300c\u63a5\u53e3\u4e0d\u53ef\u7528\u300d\u4e0d\u662f\u300c\u8ba4\u8bc1\u5931\u8d25\u300d\u7684\u53e6\u4e00\u79cd\u8bf4\u6cd5\uff0c\u800c\u662f\u300c\u65e0\u6cd5\u5224\u5b9a\uff08indeterminate\uff09\u300d\u3002\u628a\u4e24\u8005\u6df7\u4e3a\u4e00\u8c08\uff0c\u6700\u5e38\u89c1\u7684\u540e\u679c\u5c31\u662f\uff1a\u660e\u660e\u662f\u672c\u673a\u7f3a\u4e86\u53d6\u51ed\u636e\u7684\u4e1c\u897f\uff0c\u5374\u8dd1\u53bb\u53cd\u590d\u91cd\u767b token\uff0c\u600e\u4e48\u5f04\u90fd\u597d\u4e0d\u4e86\u3002\n\n---\n\n## \u4e00\u3001\u300c\u63a5\u53e3\u4e0d\u53ef\u7528\u300d\u662f\u4ec0\u4e48\u610f\u601d\n\n\u542b\u4e49\uff1a**\u8eab\u4efd\u68c0\u67e5\u8fd9\u9879\u52a8\u4f5c\u5728\u672c\u673a\u8dd1\u4e0d\u8d77\u6765 / \u62ff\u4e0d\u5230\u53ef\u6821\u9a8c\u7684\u51ed\u636e**\uff0c\u56e0\u6b64\u6ca1\u6709\u4ea7\u751f\u4e00\u4e2a\u300c\u88ab\u63a5\u53d7\u300d\u6216\u300c\u88ab\u62d2\u7edd\u300d\u7684\u7ed3\u8bba\u3002\n\n\u5224\u5b9a\u53d1\u751f\u5728\u672c\u5730\uff0c\u5c5e\u4e8e\u524d\u7f6e\u6761\u4ef6\u4e0d\u6ee1\u8db3\uff0c\u5178\u578b\u6765\u6e90\uff1a\n\n1. **\u6761\u76ee\u7528\u7684\u662f exec \u51ed\u636e\u63d2\u4ef6**\uff08`aws` / `gcloud` / `az` / `kubelogin` / `oidc` / \u81ea\u5b9a\u4e49\u811a\u672c\uff09\u3002\u8fd9\u7c7b\u6761\u76ee\u7684 token \u4e0d\u662f\u5b58\u5728 kubeconfig \u91cc\u7684\uff0c\u800c\u662f\u6bcf\u6b21\u8c03\u7528\u5916\u90e8\u7a0b\u5e8f\u73b0\u53d6\u3002KubeNav \u7684\u7ea6\u5b9a\u662f**\u5bfc\u5165\u548c\u63a2\u6d4b\u4e0d\u6267\u884c kubeconfig \u91cc\u7684\u5916\u90e8\u8ba4\u8bc1\u7a0b\u5e8f**\uff08\u907f\u514d\u63a2\u6d4b\u65f6\u987a\u5e26\u8dd1\u4efb\u610f\u811a\u672c\uff09\uff0c\u6240\u4ee5\u8fd9\u7c7b\u6761\u76ee\u5728\u672c\u673a\u5e38\u5e38\u53ea\u80fd\u62a5\u300c\u63a5\u53e3\u4e0d\u53ef\u7528\u300d\u2014\u2014\u5b83\u62ff\u4e0d\u5230\u51ed\u636e\uff0c\u4e5f\u5c31\u65e0\u4ece\u5224\u65ad\u597d\u574f\u3002\n2. **\u672c\u673a\u6ca1\u88c5\u63d2\u4ef6 / \u4e0d\u5728 PATH \u91cc**\u3002\u5178\u578b\u662f GUI \u542f\u52a8\u7684\u7ec8\u7aef\u3001\u975e\u767b\u5f55 shell\u3001`sudo` \u4e4b\u540e\uff0cPATH \u6bd4\u4f60\u7684\u4ea4\u4e92\u5f0f shell \u77ed\u4e00\u622a\u3002\n3. **\u8bc1\u4e66\u6216 token \u6587\u4ef6\u4e0d\u5728\u672c\u673a**\u3002\u6761\u76ee\u91cc\u5199\u7684\u662f `client-certificate` / `client-key` / `tokenFile` \u7684\u76f8\u5bf9\u6216\u7edd\u5bf9\u8def\u5f84\uff0c\u800c\u5f53\u521d\u53ea\u642c\u4e86 kubeconfig \u6587\u672c\uff0c\u6ca1\u642c\u8bc1\u4e66\u6587\u4ef6\uff1b\u6216\u8005\u8def\u5f84\u662f\u5bfc\u5165\u90a3\u53f0\u673a\u5668\u7684\u5bb6\u76ee\u5f55\u3002\n4. **\u6761\u76ee\u6765\u81ea `--ssh` \u8fdc\u7aef\u5bfc\u5165**\uff0c\u800c\u5f53\u524d\u8fd9\u53f0\u673a\u5668\u6ca1\u6709\u5bf9\u5e94\u7684 OpenSSH \u914d\u7f6e / \u5bc6\u94a5 / \u8df3\u677f\u673a\u53ef\u8fbe\u6027\u3002\n5. **user \u5f15\u7528\u4e0d\u5b8c\u6574**\uff1a`user` \u4e3a\u7a7a\u6216\u6307\u5411\u4e00\u4e2a\u4e0d\u5b58\u5728\u7684 user \u540d\uff08\u5bfc\u5165\u88c1\u526a\u65f6\u5bb9\u6613\u53d1\u751f\uff09\u3002\n\n### \u4f60\u8981\u505a\u4ec0\u4e48\n\n\u6309\u300c\u5148\u770b\u5b83\u60f3\u7528\u4ec0\u4e48\u65b9\u5f0f\u8ba4\u8bc1\uff0c\u518d\u8865\u4e0a\u7f3a\u7684\u90a3\u4e00\u73af\u300d\u7684\u987a\u5e8f\uff0c\u5168\u90e8\u662f\u53ea\u8bfb\u6392\u67e5\uff1a\n\n```bash\nkubenav show <\u540d\u79f0>        # \u770b\u8fd9\u6761\u76ee\u7528\u7684\u662f\u8bc1\u4e66\u3001token \u8fd8\u662f exec \u63d2\u4ef6\uff0c\u6587\u4ef6\u8def\u5f84\u6307\u5411\u54ea\nkubenav current            # \u786e\u8ba4\u5f53\u524d\u751f\u6548\u7684 context / user / namespace \u662f\u4e0d\u662f\u4f60\u60f3\u7684\u90a3\u6761\nkubenav ls --status        # \u5148\u770b\u6574\u4f53\u5206\u5e03\uff0c\u522b\u53ea\u76ef\u4e00\u6761\n```\n\n\u7136\u540e\u5bf9\u53f7\u5165\u5ea7\uff1a\n\n- **exec \u63d2\u4ef6**\uff1a\u5728\u62a5\u9519\u7684\u8fd9\u53f0\u673a\u5668\u4e0a `which aws` / `which kubelogin` / `which gke-gcloud-auth-plugin`\uff0c\u5e76\u548c `kubenav show` \u91cc\u5199\u7684\u547d\u4ee4\u540d\u5bf9\u9f50\uff1b\u786e\u8ba4 PATH\uff08\u6ce8\u610f GUI \u7ec8\u7aef\u548c\u975e\u767b\u5f55 shell \u7684\u5dee\u5f02\uff09\uff1b\u5148\u81ea\u5df1\u7528\u4e91 CLI \u767b\u5f55\u4e00\u6b21\uff08`aws sso login`\u3001`gcloud auth login`\u3001`az login`\uff09\u3002\n  \u5982\u679c\u8fd9\u53f0\u673a\u5668\u672c\u6765\u5c31\u4e0d\u8be5\u8dd1\u4e91 CLI\uff0c\u90a3\u8fd9\u6761\u76ee\u7684\u6b63\u786e\u505a\u6cd5\u662f**\u6362\u4e00\u4efd\u9759\u6001\u51ed\u636e\u7684 kubeconfig \u5bfc\u5165**\uff0c\u800c\u4e0d\u662f\u5728\u672c\u673a\u53cd\u590d\u6298\u817e\u63d2\u4ef6\u3002\n- **\u8bc1\u4e66 / token \u6587\u4ef6\u7f3a\u5931**\uff1a\u628a\u8bc1\u4e66\u6587\u4ef6\u653e\u5230\u8be5\u8def\u5f84\uff0c\u6216\u91cd\u65b0\u5bfc\u5165\u4e00\u4efd\u5e26\u5b8c\u6574\u51ed\u636e\u7684 kubeconfig\uff08`kubenav import`\uff0c\u5bfc\u5165\u524d\u4f1a\u9884\u89c8\u786e\u8ba4\uff09\u3002\n- **SSH \u8fdc\u7aef\u6761\u76ee**\uff1a\u786e\u8ba4\u672c\u673a `~/.ssh/config` \u6709\u5bf9\u5e94 Host\u3001\u5bc6\u94a5\u53ef\u7528\uff1b\u5426\u5219\u8fd9\u53f0\u673a\u5668\u5c31\u662f\u4e0d\u8be5\u6709\u8fd9\u6761\u76ee\u3002\n- **user \u5f15\u7528\u7f3a\u5931**\uff1a\u91cd\u65b0\u5bfc\u5165\u8be5 context\uff0c\u522b\u624b\u5de5\u8865 kubeconfig \u7247\u6bb5\u3002\n\n\u4e00\u53e5\u8bdd\uff1a**\u300c\u63a5\u53e3\u4e0d\u53ef\u7528\u300d\u662f\u672c\u673a\u73af\u5883\u95ee\u9898\uff0c\u4e0d\u662f\u96c6\u7fa4\u95ee\u9898\uff0c\u4e5f\u4e0d\u662f\u51ed\u636e\u8fc7\u671f\u95ee\u9898\u3002**\n\n---\n\n## \u4e8c\u3001\u300c\u8ba4\u8bc1\u5931\u8d25\u300d\u662f\u4ec0\u4e48\u610f\u601d\n\n\u542b\u4e49\uff1a**\u6821\u9a8c\u771f\u7684\u6267\u884c\u4e86**\u2014\u2014\u51ed\u636e\u88ab\u62ff\u51fa\u6765\u3001\u9001\u5230\u4e86 API Server\uff0c\u670d\u52a1\u7aef\u660e\u786e\u62d2\u7edd\u3002\u8fd9\u662f\u300c\u5224\u5b9a\u4e3a\u4e0d\u884c\u300d\uff0c\u4e0d\u662f\u300c\u5224\u4e0d\u4e86\u300d\u3002\n\n\u5e38\u89c1\u539f\u56e0\uff1a\n\n- **token \u8fc7\u671f**\uff1a\u4e91\u5382\u5546 STS / OIDC token \u901a\u5e38 1 \u5c0f\u65f6\u7ea7\uff0c\u6628\u5929\u5bfc\u51fa\u7684 kubeconfig \u4eca\u5929\u5c31\u5e9f\u4e86\u3002\n- **\u5ba2\u6237\u7aef\u8bc1\u4e66\u8fc7\u671f\u6216\u88ab\u8f6e\u6362**\uff1a\u96c6\u7fa4\u91cd\u5efa\u3001CA \u8f6e\u6362\u540e\u65e7\u8bc1\u4e66\u4e00\u5f8b\u4e0d\u88ab\u4fe1\u4efb\u3002\n- **\u8bc1\u4e66\u4e0e\u96c6\u7fa4\u4e0d\u5339\u914d**\uff1a\u62ff A \u96c6\u7fa4\u7684 client cert \u914d B \u96c6\u7fa4\u7684 server \u5730\u5740\uff08\u5bfc\u5165\u65f6\u62fc\u9519\u6761\u76ee\u5f88\u5e38\u89c1\uff09\u3002\n- **\u51ed\u636e\u5c5e\u4e8e\u5df2\u88ab\u79fb\u9664\u7684\u8eab\u4efd**\uff1a\u4eba\u8d70\u4e86\u3001ServiceAccount \u5220\u4e86\u3001\u8bc1\u4e66 CN \u4e0d\u518d\u88ab RBAC \u8ba4\u53ef\u3002\n- **401 \u4e0e 403 \u7684\u533a\u522b\u5f88\u91cd\u8981**\uff1a401 \u662f\u300c\u6211\u4e0d\u8ba4\u8bc6\u4f60\u300d\u2014\u2014\u6362\u51ed\u636e\uff1b403 \u662f\u300c\u6211\u8ba4\u8bc6\u4f60\uff0c\u4f46\u4f60\u6ca1\u6743\u9650\u300d\u2014\u2014\u51ed\u636e\u662f\u597d\u7684\uff0c\u6539 kubeconfig \u4e00\u70b9\u7528\u90fd\u6ca1\u6709\uff0c\u8981\u627e\u96c6\u7fa4\u7ba1\u7406\u5458\u52a0 RBAC\u3002\u6709\u4e9b\u5b9e\u73b0\u4f1a\u628a 403 \u4e5f\u5f52\u5230\u300c\u8ba4\u8bc1\u5931\u8d25\u300d\uff0c\u770b\u5230\u8fd9\u79cd\u8981\u81ea\u5df1\u5206\u8fa8\u4e00\u4e0b\u3002\n\n### \u4f60\u8981\u505a\u4ec0\u4e48\n\n- **\u5148\u786e\u8ba4\u4e0d\u662f\u62ff\u9519\u6761\u76ee**\uff1a`kubenav current` \u770b context / user / cluster \u4e09\u8005\u662f\u5426\u81ea\u6d3d\uff08\u5c24\u5176\u96c6\u7fa4\u5730\u5740\u548c\u8bc1\u4e66\u662f\u4e0d\u662f\u540c\u4e00\u5957\uff09\u3002\n- **\u91cd\u65b0\u53d6\u51ed\u636e**\uff1a\u4e91\u73af\u5883\u91cd\u65b0\u767b\u5f55\u540e\u518d\u5237\u65b0\u6761\u76ee\uff0c`kubenav import --refresh` \u53ef\u4ee5\u4ece\u539f\u6765\u6e90\u539f\u4f4d\u5237\u65b0\uff08\u8fd9\u662f\u5199\u5e93\u64cd\u4f5c\uff0c\u81ea\u5df1\u786e\u8ba4\u540e\u518d\u8dd1\uff09\u3002\n- **\u786e\u8ba4\u8eab\u4efd\u5230\u5e95\u662f\u8c01**\uff1a`kubectl auth whoami`\uff08kubectl \u53ef\u7528\u65f6\uff09\u80fd\u76f4\u63a5\u544a\u8bc9\u4f60\u670d\u52a1\u7aef\u8ba4\u5230\u7684\u8eab\u4efd\uff0c\u6bd4\u731c\u5feb\u3002\n- **401 \u2192 \u6362\u51ed\u636e\uff1b403 \u2192 \u627e\u7ba1\u7406\u5458\u6388\u6743\u3002** \u8fd9\u4e24\u6761\u8def\u7684\u8d1f\u8d23\u4eba\u4e0d\u662f\u540c\u4e00\u4e2a\u4eba\u3002\n- **\u4e0d\u8981**\u5728\u8fd9\u6761\u4e0a\u53bb\u67e5 DNS\u3001\u4ee3\u7406\u3001\u9632\u706b\u5899\u3001`--timeout`\uff1a\u72b6\u6001\u5217\u5df2\u7ecf\u662f\u300c\u53ef\u7528\u300d\uff0c\u8bf4\u660e\u94fe\u8def\u662f\u901a\u7684\uff0c\u52a0\u8d85\u65f6\u53ea\u4f1a\u767d\u7b49\uff08\u800c\u4e14 `--timeout` \u4e0a\u9650\u5c31\u662f 1 \u5206\u949f\uff09\u3002\n\n---\n\n## \u4e09\u3001\u4e3a\u4ec0\u4e48\u540c\u4e00\u5957\u914d\u7f6e\uff0c\u4e24\u53f0\u7ec8\u7aef\u663e\u793a\u4e0d\u4e00\u6837\n\n\u8fd9\u662f**\u6b63\u5e38\u73b0\u8c61\uff0c\u4e0d\u662f bug\uff0c\u4e5f\u4e0d\u7528\u6000\u7591\u5e93\u88ab\u5199\u574f\u4e86**\uff1a\n\n- \u72b6\u6001\u5217\u57fa\u672c\u662f\u96c6\u7fa4\u7684\u5ba2\u89c2\u5c5e\u6027\uff08\u5730\u5740\u901a\u4e0d\u901a\uff09\uff0c\u4e24\u53f0\u673a\u5668\u770b\u5230\u4e00\u81f4\u662f\u5e94\u8be5\u7684\u3002\n- \u8eab\u4efd\u68c0\u67e5\u5217\u662f **(\u96c6\u7fa4, \u672c\u673a\u51ed\u636e\u73af\u5883)** \u7684\u7ec4\u5408\u5c5e\u6027\u3002\u4e24\u53f0\u7684 PATH\u3001\u662f\u5426\u88c5\u4e86 exec \u63d2\u4ef6\u3001\u8bc1\u4e66\u6587\u4ef6\u5728\u4e0d\u5728\u3001\u662f\u5426\u767b\u5f55\u8fc7\u4e91 CLI\u3001HOME \u4e0e `KUBECONFIG` \u73af\u5883\u53d8\u91cf\u3001SSH \u914d\u7f6e\uff0c\u5168\u90fd\u662f\u672c\u673a\u7684\uff0c**\u672c\u6765\u5c31\u5141\u8bb8\u4e0d\u540c**\u3002\n- \u8fd8\u6709\u4e00\u79cd\u60c5\u51b5\uff1a\u4e24\u53f0\u673a\u5668\u7684 kubenav \u5e93\u5404\u81ea\u72ec\u7acb\u5bfc\u5165\u8fc7\u3001\u65f6\u95f4\u70b9\u4e0d\u540c\uff0c\u51ed\u636e\u65b0\u9c9c\u5ea6\u5c31\u4e0d\u4e00\u6837\u2014\u2014\u4e00\u53f0\u662f\u521a\u5237\u8fc7\u7684\u6709\u6548 token\uff0c\u53e6\u4e00\u53f0\u662f\u4e0a\u5468\u5bfc\u51fa\u7684\u8fc7\u671f token\u3002\n- \u53e6\u5916\uff0cTUI / `ls` \u91cc\u770b\u5230\u7684\u72b6\u6001\u53ef\u80fd\u662f**\u4e0a\u6b21 probe \u7684\u5feb\u7167**\uff0c\u4e0d\u662f\u5b9e\u65f6\u503c\u3002\u4e24\u53f0\u7684\u300c\u4e0a\u6b21\u63a2\u6d4b\u65f6\u95f4\u300d\u4e0d\u540c\uff0c\u770b\u5230\u7684\u81ea\u7136\u4e0d\u540c\u3002\n\n\u6240\u4ee5\u6b63\u786e\u7684\u89e3\u8bfb\u662f\uff1a\n\n> \u8fd9\u53f0\u673a\u5668\u300c\u63a5\u53e3\u4e0d\u53ef\u7528\u300d= \u5b83\u7f3a\u53d6\u51ed\u636e\u7684\u80fd\u529b\uff1b\n> \u90a3\u53f0\u673a\u5668\u300c\u8ba4\u8bc1\u5931\u8d25\u300d= \u5b83\u80fd\u53d6\u5230\u51ed\u636e\uff0c\u4f46\u51ed\u636e\u88ab\u62d2\u3002\n> \u4e24\u53f0\u4fee\u7684\u662f\u4e24\u4ef6\u4e0d\u540c\u7684\u4e8b\uff0c\u522b\u6307\u671b\u4e00\u4e2a\u52a8\u4f5c\u540c\u65f6\u89e3\u51b3\u3002\n\n---\n\n## \u56db\u3001\u7ec4\u5408\u901f\u67e5\n\n| \u72b6\u6001 | \u8eab\u4efd\u68c0\u67e5 | \u7ed3\u8bba | \u5148\u52a8\u54ea\u91cc |\n| --- | --- | --- | --- |\n| \u53ef\u7528 | \u901a\u8fc7 | \u771f\u7684\u80fd\u7528 | \u65e0 |\n| \u53ef\u7528 | \u8ba4\u8bc1\u5931\u8d25 | \u94fe\u8def\u901a\u3001\u51ed\u636e\u88ab\u62d2 | \u6362/\u5237\u65b0\u51ed\u636e\uff1b403 \u5219\u627e\u7ba1\u7406\u5458 |\n| \u53ef\u7528 | \u63a5\u53e3\u4e0d\u53ef\u7528 | \u94fe\u8def\u901a\uff0c\u672c\u673a\u62ff\u4e0d\u51fa\u51ed\u636e | \u8865\u63d2\u4ef6 / \u8bc1\u4e66 / SSH / user \u5f15\u7528 |\n| \u4e0d\u53ef\u7528 | \u4efb\u610f | \u5148\u89e3\u51b3\u7aef\u70b9\u53ef\u8fbe\u6027 | \u7f51\u7edc\u3001\u5730\u5740\u3001\u4ee3\u7406\u3001TLS\u3001`--timeout` |\n\n---\n\n## \u4e94\u3001\u8bf4\u660e\u8fb9\u754c\n\n- \u672c\u6587\u5bf9\u300c\u72b6\u6001 / \u8eab\u4efd\u68c0\u67e5\u300d\u4e24\u5217\u7684\u5206\u5de5\uff0c\u4ee5\u53ca\u300c\u63a5\u53e3\u4e0d\u53ef\u7528 = \u5224\u5b9a\u672a\u5b8c\u6210\u3001\u8ba4\u8bc1\u5931\u8d25 = \u5224\u5b9a\u4e3a\u62d2\u7edd\u300d\u7684\u5212\u5206\uff0c\u662f\u4f9d\u636e `kubenav help` \u4e2d probe \u7684\u5b9a\u4f4d\uff08\u300c\u68c0\u67e5 API Server \u662f\u5426\u53ef\u7528\u300d\uff09\u52a0\u4e0a\u8fd9\u7c7b\u63a2\u6d4b\u7684\u901a\u884c\u8bbe\u8ba1\u5f97\u51fa\u7684**\u63a8\u65ad**\uff1b\u6211\u6ca1\u6709\u6838\u5bf9\u5b9e\u73b0\u6e90\u7801\uff0c\u6240\u4ee5\u4e24\u8005\u7684**\u8fb9\u754c\u7ec6\u8282\u53ef\u80fd\u66f4\u7ec6**\uff08\u4f8b\u5982\u67d0\u4e9b\u9519\u8bef\u7801\u88ab\u5f52\u5230\u54ea\u4e00\u5217\uff09\u3002\n- \u5177\u4f53\u7684\u5904\u7f6e\u65b9\u5411\uff08\u672c\u673a\u51ed\u636e\u6765\u6e90 vs \u670d\u52a1\u7aef\u62d2\u7edd\uff09\u4e0d\u53d7\u8fd9\u4e2a\u7ec6\u8282\u5f71\u54cd\uff1a\u4e00\u4e2a\u8981\u8865\u672c\u673a\u73af\u5883\uff0c\u4e00\u4e2a\u8981\u6362\u51ed\u636e\u6216\u52a0\u6743\u9650\u3002\n- \u5168\u7a0b\u6ca1\u6709\u6267\u884c probe\uff0c\u4e5f\u6ca1\u6709\u6267\u884c\u4efb\u4f55\u5199\u64cd\u4f5c\u3002\u4e0a\u9762\u5217\u51fa\u7684 `kubenav show` / `current` / `ls --status` \u90fd\u662f\u53ea\u8bfb\u7684\uff0c\u53ef\u4ee5\u81ea\u5df1\u8dd1\uff1b`import --refresh` \u4f1a\u5199\u5e93\uff0c\u8bf7\u81ea\u884c\u786e\u8ba4\u540e\u518d\u6267\u884c\u3002\n"}], "grading": null}, {"id": "eval-2-with_skill", "prompt": "\u6211\u7528 kubenav use \u628a\u5168\u5c40\u9ed8\u8ba4\u5207\u5230\u4e86\u65b0\u96c6\u7fa4\uff0c\u4f46\u540c\u4e00\u4e2a tmux \u91cc\u53e6\u4e00\u4e2a pane \u7684 kubectl \u8fd8\u662f\u8fde\u8001\u96c6\u7fa4\u3002\u4e3a\u4ec0\u4e48\uff1f\u600e\u4e48\u8ba9\u5b83\u5207\u8fc7\u6765\uff1f", "eval_id": 2, "outputs": [{"name": "answer.md", "type": "text", "content": "# \u5168\u5c40\u9ed8\u8ba4\u5df2\u5207\u6362\uff0c\u4e3a\u4ec0\u4e48\u53e6\u4e00\u4e2a pane \u7684 kubectl \u8fd8\u5728\u8001\u96c6\u7fa4\n\n## \u7ed3\u8bba\n\n`kubenav use NAME` \u53ea\u6539**\u5168\u5c40\u9ed8\u8ba4**\u2014\u2014\u5b83\u539f\u5b50\u5730\u91cd\u65b0\u6307\u5411 `~/.kube/config`\u3002\u800c\u90a3\u4e2a\u8fd8\u5728\u8001\u96c6\u7fa4\u7684 pane\uff0c\u51e0\u4e4e\u80af\u5b9a\u5728\u8fd9\u4e2a shell \u91cc\u5b58\u5728\u4e00\u4e2a**\u5df2 export \u7684 `KUBECONFIG`**\uff08\u901a\u5e38\u662f\u4e4b\u524d\u5728\u90a3\u4e2a pane \u91cc\u8dd1\u8fc7 `kubenav -e NAME`\uff09\uff0c`KUBECONFIG` \u7684\u4f18\u5148\u7ea7\u9ad8\u4e8e\u5168\u5c40\u9ed8\u8ba4\u6587\u4ef6\uff0c\u6240\u4ee5\u90a3\u4e2a pane \u7684 kubectl \u7ee7\u7eed\u8bfb\u5b83\u81ea\u5df1\u7684\u914d\u7f6e\u3002\n\n\u5148\u522b\u6000\u7591\u5207\u6362\u5931\u8d25\uff1a\u53ea\u8981\u5f53\u524d shell \u91cc `KUBECONFIG` \u4e3a\u7a7a\uff0c`kubenav current` \u663e\u793a\u7684\u5c31\u662f\u5168\u5c40\u9ed8\u8ba4\u3002\n\n## \u672c\u6b21\u73b0\u573a\u8bc1\u636e\n\n\u5728\u6211\u8fd9\u4e2a shell \u91cc\uff1a\n\n```\n$ echo \"KUBECONFIG=[$KUBECONFIG]\"\nKUBECONFIG=[]\n\n$ kubenav current\n\u4e0a\u4e0b\u6587\uff1akubernetes-admin@kubernetes\nAPI \u5730\u5740\uff1ahttps://198.51.100.99:6443\n\u547d\u540d\u7a7a\u95f4\uff1acaas-system\n\u914d\u7f6e\u6587\u4ef6\uff08\u6309\u4f18\u5148\u7ea7\uff09\uff1a/Users/example/.kube/config\n\u751f\u6548\u4e0a\u4e0b\u6587\u6765\u6e90\uff1a/Users/example/.kube/config\n\u6258\u7ba1\u6761\u76ee\uff1a198.51.100.99 (b73129fcef470f0c9822d6c245d1734b)\n```\n\n\u5373\uff1a\u6ca1\u6709 `KUBECONFIG` \u906e\u853d\u65f6\uff0c\u751f\u6548\u6e90\u5c31\u662f `~/.kube/config` \u8fd9\u4e2a\u5168\u5c40\u9ed8\u8ba4\uff0c\u6307\u5411\u53d7\u7ba1\u6761\u76ee `198.51.100.99`\u3002\u4e5f\u5c31\u662f\u8bf4 `use` \u5bf9\u300c\u65e0\u906e\u853d\u7684 shell\u300d\u662f\u751f\u6548\u7684\u3002\u8981\u5b9a\u4f4d\u95ee\u9898 pane\uff0c\u9700\u8981\u5728\u90a3**\u540c\u4e00\u4e2a pane** \u91cc\u8dd1\u540c\u6837\u4e24\u6761\u547d\u4ee4\uff0c\u770b `KUBECONFIG` \u662f\u5426\u6709\u503c\u3001`\u751f\u6548\u4e0a\u4e0b\u6587\u6765\u6e90` \u662f\u5426\u5df2\u7ecf\u4e0d\u662f `~/.kube/config`\u3002\n\n## \u5224\u65ad\u8def\u5f84\uff08\u5728\u90a3\u4e2a pane \u91cc\u6309\u987a\u5e8f\u770b\uff09\n\n1. `echo $KUBECONFIG`\n   - \u6709\u503c\uff08\u4e00\u822c\u662f `~/.config/kswitch/...` \u4e0b\u7684\u4f1a\u8bdd\u6587\u4ef6\u8def\u5f84\uff09\u2192 \u547d\u4e2d\u4e3b\u56e0\uff0c\u89c1\u4e0b\u9762\u7684\u4fee\u6cd5\u3002\n   - \u4e3a\u7a7a \u2192 \u518d\u5f80\u4e0b\u770b\u3002\n2. `kubenav current`\n   - \u770b `\u914d\u7f6e\u6587\u4ef6\uff08\u6309\u4f18\u5148\u7ea7\uff09` \u548c `\u751f\u6548\u4e0a\u4e0b\u6587\u6765\u6e90`\uff1a\u82e5\u6765\u6e90\u4e0d\u662f `~/.kube/config`\uff0c\u8bf4\u660e\u88ab\u522b\u7684\u6587\u4ef6\u62a2\u5360\uff08\u6bd4\u5982\u8be5 pane \u81ea\u5df1\u7684 `KUBECONFIG`\uff0c\u6216\u540c\u540d\u73af\u5883\u53d8\u91cf\u7531 tmux \u6ce8\u5165\uff09\u3002\n   - \u82e5\u6765\u6e90\u662f `~/.kube/config` \u4f46\u4ecd\u662f\u8001\u96c6\u7fa4 \u2192 \u8fd9\u624d\u662f\u5207\u6362\u672c\u8eab\u6ca1\u843d\u5730\uff0c\u89c1\u300c\u6392\u9664\u9879\u300d\u3002\n3. \u62a5\u9519\u6587\u5b57\u5bf9\u7167\uff1a`default kubeconfig is not a symlink` \u8868\u793a `~/.kube/config` \u662f\u666e\u901a\u6587\u4ef6\uff0c`use` \u7684\u300c\u91cd\u65b0\u6307\u5411\u300d\u8bed\u4e49\u5c31\u5931\u6548\u4e86\uff1b`kubenav use` \u540d\u79f0\u6709\u6b67\u4e49\u65f6\u4f1a\u6253\u5f00 picker\uff0c\u6309 `Esc` \u9000\u51fa\u8fd4\u56de\u7801 `2`\uff0c\u7b49\u4e8e**\u4ec0\u4e48\u4e5f\u6ca1\u5207**\u2014\u2014\u786e\u8ba4\u5207\u6362\u771f\u7684\u6210\u529f\uff0c\u7528\u9000\u51fa\u7801\u5224\u65ad\uff0c\u4e0d\u8981\u770b\u8f93\u51fa\u6587\u6848\u3002\n\n## \u4fee\u6cd5\n\n### \u9996\u9009\uff1a\u8ba9\u90a3\u4e2a pane \u56de\u5230\u8ddf\u968f\u5168\u5c40\u9ed8\u8ba4\n\n\u5728\u51fa\u95ee\u9898\u7684 pane \u91cc\u6267\u884c\uff1a\n\n```sh\nunset KUBECONFIG\nkubenav current   # \u5e94\u663e\u793a /Users/example/.kube/config \u4e3a\u751f\u6548\u6765\u6e90\u3001\u76ee\u6807\u4e3a\u65b0\u96c6\u7fa4\nkubectl config current-context\n```\n\n`unset` \u53ea\u5f71\u54cd\u8fd9\u4e2a shell \u4f1a\u8bdd\uff0c\u4e0d\u5199\u4efb\u4f55\u6587\u4ef6\uff0c\u5b89\u5168\u53ef\u9006\uff08\u91cd\u65b0 `kubenav -e NAME` \u5c31\u80fd\u518d\u628a\u5b83\u9489\u5230\u67d0\u4e2a\u6761\u76ee\uff09\u3002\n\n### \u5907\u9009\uff1a\u663e\u5f0f\u628a\u8fd9\u4e2a\u4f1a\u8bdd\u5207\u5230\u65b0\u96c6\u7fa4\n\n```sh\nkubenav -e <\u65b0\u96c6\u7fa4\u6761\u76ee\u540d\u6216ID>\n```\n\n\u6ce8\u610f\u8fd9\u662f**\u4f1a\u8bdd\u7ea7**\u5207\u6362\uff0c\u4e0d\u4f1a\u6539\u5168\u5c40\u9ed8\u8ba4\uff1b\u800c\u4e14\u5b83\u9700\u8981 zsh \u5305\u88c5\u51fd\u6570\uff08\u63d2\u4ef6\uff09\u624d\u80fd\u5bfc\u51fa `KUBECONFIG` \u5230\u7236 shell\uff0c\u5426\u5219\u5b83\u53ea\u6253\u5370\u8def\u5f84\u3002\u6240\u4ee5\u7528\u5b83\u4e4b\u540e\u8fd9\u4e2a pane \u53c8\u4f1a\u5e26\u4e0a `KUBECONFIG`\uff0c\u5c06\u6765\u518d\u6539\u5168\u5c40\u9ed8\u8ba4\u65f6\u5b83\u8fd8\u662f\u4e0d\u4f1a\u8ddf\u2014\u2014\u8fd9\u6b63\u662f\u4f60\u73b0\u5728\u9047\u5230\u7684\u5faa\u73af\u3002\n\n### \u5982\u679c\u65b0\u5f00\u7684 pane \u4e5f\u5e26\u7740\u65e7\u503c\n\n\u8bf4\u660e `KUBECONFIG` \u88ab tmux \u670d\u52a1\u5668\u73af\u5883\u8bb0\u4f4f\u4e86\uff08tmux \u65b0 pane \u4f1a\u7ee7\u627f server \u7684\u5168\u5c40\u73af\u5883\uff09\u3002\u68c0\u67e5\u5e76\u6e05\u6389\uff1a\n\n```sh\ntmux show-environment -g KUBECONFIG      # \u62a5 \"unknown variable\" \u5c31\u8bf4\u660e\u5e72\u51c0\ntmux set-environment -g -u KUBECONFIG    # \u6709\u503c\u65f6\u624d\u9700\u8981\n```\n\n\u4e4b\u540e\u65b0\u5f00\u7684 pane \u624d\u771f\u6b63\u4ece `~/.kube/config` \u53d6\u503c\u3002\n\n## \u5bb9\u6613\u8bef\u5224\u7684\u4e24\u70b9\n\n- **\u63d0\u793a\u7b26\u663e\u793a\u8001\u96c6\u7fa4 \u2260 kubectl \u8fde\u8001\u96c6\u7fa4\u3002** `kube-ps1` / \u63d2\u4ef6\u7684 `precmd` \u94a9\u5b50\u53ea\u5237\u65b0 `KUBE_PS1_*` \u53d8\u91cf\uff0cshell \u91cc\u53d8\u91cf\u662f\u542f\u52a8\u65f6\u5feb\u7167\u7684\uff0c\u4e0d\u4f1a\u56e0\u4e3a\u522b\u5904\u6539\u4e86 `~/.kube/config` \u81ea\u52a8\u66f4\u65b0\u3002\u7528 `kubenav current --prompt` \u5355\u72ec\u9a8c\u8bc1\uff0c\u518d\u5bf9\u6bd4 `kubectl config current-context`\uff1b\u4e24\u8005\u4e0d\u4e00\u81f4\u65f6\u5148\u6000\u7591\u63d0\u793a\u7b26\u94a9\u5b50\u52a0\u8f7d\u987a\u5e8f\uff08\u63d2\u4ef6\u8981\u5728\u5176\u4ed6 kube-ps1/kswitch \u94a9\u5b50\u4e4b\u540e\u52a0\u8f7d\uff09\u3002\n- **`kubenav ns` \u662f\u5171\u4eab\u5199\u5165\uff0c\u4e0d\u662f\u6309 pane \u9694\u79bb\u3002** \u5b83\u628a\u547d\u540d\u7a7a\u95f4\u5199\u8fdb\u53d7\u7ba1\u6761\u76ee YAML\uff0c\u6240\u6709\u4f7f\u7528\u8be5\u6761\u76ee\u7684\u7ec8\u7aef\u4e00\u8d77\u53d8\u3002\u82e5\u4f60\u5e0c\u671b\u300c\u8fd9\u4e2a pane \u7528 A \u96c6\u7fa4\u3001\u90a3\u4e2a pane \u7528 B \u96c6\u7fa4\u300d\uff0c\u6b63\u786e\u505a\u6cd5\u662f\u4fdd\u6301\u5168\u5c40\u9ed8\u8ba4\u4e00\u81f4\u3001\u53ea\u5728\u9700\u8981\u9694\u79bb\u7684\u4f1a\u8bdd\u7528 `-e`\uff08\u6b64\u65f6\u5b83\u5fc5\u7136\u5e26 `KUBECONFIG`\uff0c\u4e5f\u5c31\u5fc5\u7136\u4e0d\u8ddf\u968f\u5168\u5c40\u9ed8\u8ba4\u2014\u2014\u8fd9\u662f\u8bbe\u8ba1\u53d6\u820d\uff0c\u4e0d\u662f bug\uff09\u3002\n\n## \u4e00\u53e5\u8bdd\u8bb0\u4f4f\n\n`KUBECONFIG` > `~/.kube/config`\u3002`use` \u6539\u540e\u8005\uff0c`-e` \u6539\u524d\u8005\u3002\u53ea\u8981 pane \u91cc\u6709 `KUBECONFIG`\uff0c\u5b83\u5c31\u4e0d\u53d7 `use` \u5f71\u54cd\uff1b`unset KUBECONFIG` \u8ba9\u5b83\u91cd\u65b0\u5f52\u961f\u3002\n"}], "grading": null}, {"id": "eval-2-without_skill", "prompt": "\u6211\u7528 kubenav use \u628a\u5168\u5c40\u9ed8\u8ba4\u5207\u5230\u4e86\u65b0\u96c6\u7fa4\uff0c\u4f46\u540c\u4e00\u4e2a tmux \u91cc\u53e6\u4e00\u4e2a pane \u7684 kubectl \u8fd8\u662f\u8fde\u8001\u96c6\u7fa4\u3002\u4e3a\u4ec0\u4e48\uff1f\u600e\u4e48\u8ba9\u5b83\u5207\u8fc7\u6765\uff1f", "eval_id": 2, "outputs": [{"name": "answer.md", "type": "text", "content": "# \u4e3a\u4ec0\u4e48\u53e6\u4e00\u4e2a pane \u7684 kubectl \u8fd8\u8fde\u8001\u96c6\u7fa4\n\n## \u539f\u56e0\uff1a`use` \u6539\u7684\u662f\u5168\u5c40\u9ed8\u8ba4\uff0c\u53e6\u4e00\u4e2a pane \u7684 shell \u73af\u5883\u6ca1\u53d8\n\n`kubenav use <\u540d\u79f0>`\uff08\u4e0d\u5e26 `-e`\uff09\u5207\u6362\u7684\u662f**\u5168\u5c40\u9ed8\u8ba4** kubeconfig\uff0c\u4e5f\u5c31\u662f\u5199 `~/.kube/config` \u90a3\u4e00\u4efd\u3002\u5b83\u5f71\u54cd\u7684\u662f\u4e4b\u540e\u65b0\u542f\u52a8\u3001\u4e14\u6ca1\u6709\u989d\u5916\u8986\u76d6\u7684\u8fdb\u7a0b\u3002\n\n\u800c\u5df2\u7ecf\u5f00\u7740\u7684 pane \u5c5e\u4e8e**\u53e6\u4e00\u4e2a shell \u8fdb\u7a0b**\uff0c\u5b83\u7684\u73af\u5883\u5728\u542f\u52a8\u65f6\u5c31\u56fa\u5b9a\u4e86\u3002KubeNav \u7684\u4f1a\u8bdd\u5207\u6362\uff08`kubenav use -e`\uff09\u4f9d\u8d56 zsh \u5305\u88c5\u51fd\u6570\u628a\u4f1a\u8bdd\u503c\u5199\u56de\u5f53\u524d shell \u7684\u73af\u5883\uff08\u5178\u578b\u662f `KUBECONFIG` \u6307\u5411\u8be5\u4f1a\u8bdd\u7684 kubeconfig\uff09\u3002\u6240\u4ee5\uff1a\n\n- \u8001 pane \u91cc\u7684 `KUBECONFIG` \u4ecd\u7136\u6307\u5411\u5207\u6362\u524d\u7684\u90a3\u4efd\u4f1a\u8bdd\u914d\u7f6e\uff08\u6216\u8005\u5b83\u5728\u542f\u52a8\u65f6\u5c31\u5df2\u5bfc\u51fa\uff09\uff1b\n- `kubectl` \u8bfb\u53d6\u914d\u7f6e\u65f6\u4f18\u5148\u770b `KUBECONFIG`\uff0c\u800c\u4e0d\u662f\u5168\u5c40 `~/.kube/config`\uff1b\n- \u7ed3\u679c\u5c31\u662f\u65b0 pane/\u65b0 shell \u662f\u65b0\u96c6\u7fa4\uff0c\u8001 pane \u8fd8\u662f\u8001\u96c6\u7fa4\u3002\n\n\u53ef\u4ee5\u7528\u4e24\u6761\u547d\u4ee4\u786e\u8ba4\u5f53\u524d pane \u5230\u5e95\u8bfb\u7684\u662f\u54ea\u4efd\uff1a\n\n```zsh\necho \"$KUBECONFIG\"\nkubenav current\n```\n\n`echo` \u8f93\u51fa\u975e\u7a7a\u8def\u5f84\uff0c\u8bf4\u660e\u8fd9\u4e2a shell \u6709\u4f1a\u8bdd\u7ea7\u8986\u76d6\uff1b`kubenav current` \u4f1a\u6253\u5370\u201c\u914d\u7f6e\u6587\u4ef6\uff08\u6309\u4f18\u5148\u7ea7\uff09\u201d\u548c\u201c\u751f\u6548\u4e0a\u4e0b\u6587\u6765\u6e90\u201d\uff0c\u80fd\u76f4\u63a5\u770b\u51fa\u5b9e\u9645\u751f\u6548\u7684\u662f\u54ea\u4e2a\u6587\u4ef6\u3002\u7a7a\u8f93\u51fa\u5219\u8bf4\u660e\u56de\u843d\u5230 `~/.kube/config`\u3002\n\n## \u600e\u4e48\u8ba9\u90a3\u4e2a pane \u5207\u8fc7\u6765\n\n\u5728**\u90a3\u4e2a pane \u91cc**\u6267\u884c\u4f1a\u8bdd\u5207\u6362\uff0c\u800c\u4e0d\u662f\u5728\u522b\u7684 pane \u91cc\u518d\u8dd1\u4e00\u6b21\u5168\u5c40 `use`\uff1a\n\n```zsh\nkubenav -e <\u540d\u79f0|ID>\n# \u7b49\u4ef7\u5199\u6cd5\nkubenav use -e <\u540d\u79f0|ID>\n```\n\n\u5173\u952e\u70b9\uff1a`-e` \u5fc5\u987b\u7ecf\u8fc7 zsh \u5305\u88c5\u51fd\u6570\u6267\u884c\uff0c\u5b83\u624d\u4f1a\u628a\u65b0\u7684\u4f1a\u8bdd\u503c\u5e94\u7528\u5230**\u5f53\u524d shell**\u3002\u5982\u679c\u62a5\u9519\u63d0\u793a\u9700\u8981 zsh \u5305\u88c5\u51fd\u6570 / \u5f53\u524d shell \u672a\u52a0\u8f7d\uff0c\u8bf4\u660e\u8be5 pane \u6ca1\u52a0\u8f7d shell \u96c6\u6210\uff0c\u5148\u52a0\u8f7d\uff08\u6309\u4f60\u7684\u5b89\u88c5\u65b9\u5f0f\uff0c\u4f8b\u5982 `eval \"$(kubenav shell-init zsh)\"` \u6216\u5bf9\u5e94\u7684\u63d2\u4ef6\u5165\u53e3\uff09\uff0c\u6216\u8005\u76f4\u63a5\u5f00\u4e00\u4e2a\u65b0 pane\u2014\u2014\u65b0 shell \u4f1a\u8bfb\u53d6\u521a\u5207\u6362\u597d\u7684\u5168\u5c40\u9ed8\u8ba4\u3002\n\n\u5207\u6362\u540e\u5728\u540c\u4e00 pane \u590d\u6838\uff1a\n\n```zsh\nkubenav current\nkubectl config current-context\n```\n\n## \u4e24\u4e2a\u5bb9\u6613\u6df7\u6dc6\u7684\u70b9\n\n- `kubenav use` = \u6539\u5168\u5c40\u9ed8\u8ba4\uff0c\u53ea\u5bf9\u540e\u7eed\u65b0\u8fdb\u7a0b\u751f\u6548\uff1b`kubenav use -e` = \u6539\u5f53\u524d zsh \u4f1a\u8bdd\uff0c\u7acb\u5373\u5f71\u54cd\u8fd9\u4e2a pane \u7684 `kubectl`\u3002\n- \u4e34\u65f6\u7ed5\u8fc7\u4f1a\u8bdd\u8986\u76d6\u53ef\u4ee5 `unset KUBECONFIG` \u56de\u843d\u5230\u5168\u5c40\u9ed8\u8ba4\uff0c\u4f46\u8fd9\u53ea\u662f\u624b\u5de5\u515c\u5e95\uff0c\u4f1a\u4e22\u6389\u8be5 pane \u7684\u4f1a\u8bdd\u72b6\u6001\uff0c\u4f18\u5148\u7528 `-e`\u3002\n\n\u540c\u4e00 tmux \u91cc\u7684 pane \u4e4b\u95f4\u4e0d\u5171\u4eab shell \u73af\u5883\u53d8\u91cf\uff0c\u8fd9\u6b63\u662f\u5207\u6362\u4e0d\u80fd\u201c\u81ea\u52a8\u4e32\u8fc7\u53bb\u201d\u7684\u6839\u672c\u539f\u56e0\uff1btmux \u53ea\u5171\u4eab\u7ec8\u7aef\u590d\u7528\uff0c\u4e0d\u5171\u4eab\u8fdb\u7a0b\u73af\u5883\u3002\n"}], "grading": null}], "previous_feedback": {}, "previous_outputs": {}, "benchmark": {"skill_name": "kubenav", "iteration": 3, "notes": "Installed-binary-only condition: subagents were forbidden from reading the kubenav source repo, simulating a machine that only has the CLI and (for the skill run) SKILL.md.", "configs": [{"name": "with_skill", "pass_rate": {"mean": 1.0, "stddev": 0.0}, "passed": 12, "total": 12, "evals": {"eval-0": {"passed": 4, "total": 4, "pass_rate": 1.0}, "eval-1": {"passed": 4, "total": 4, "pass_rate": 1.0}, "eval-2": {"passed": 4, "total": 4, "pass_rate": 1.0}}}, {"name": "without_skill", "pass_rate": {"mean": 0.75, "stddev": 0.0}, "passed": 9, "total": 12, "evals": {"eval-0": {"passed": 3, "total": 4, "pass_rate": 0.75}, "eval-1": {"passed": 2, "total": 4, "pass_rate": 0.5}, "eval-2": {"passed": 4, "total": 4, "pass_rate": 1.0}}}]}};
+
+    // ---- State ----
+    let feedbackMap = {};  // run_id -> feedback text
+    let currentIndex = 0;
+    let visitedRuns = new Set();
+
+    // ---- Init ----
+    async function init() {
+      // Load saved feedback from server — but only if this isn't a fresh
+      // iteration (indicated by previous_feedback being present). When
+      // previous feedback exists, the feedback.json on disk is stale from
+      // the prior iteration and should not pre-fill the textareas.
+      const hasPrevious = Object.keys(EMBEDDED_DATA.previous_feedback || {}).length > 0
+        || Object.keys(EMBEDDED_DATA.previous_outputs || {}).length > 0;
+      if (!hasPrevious) {
+        try {
+          const resp = await fetch("/api/feedback");
+          const data = await resp.json();
+          if (data.reviews) {
+            for (const r of data.reviews) feedbackMap[r.run_id] = r.feedback;
+          }
+        } catch { /* first run, no feedback yet */ }
+      }
+
+      document.getElementById("skill-name").textContent = EMBEDDED_DATA.skill_name;
+      showRun(0);
+
+      // Wire up feedback auto-save
+      const textarea = document.getElementById("feedback");
+      let saveTimeout = null;
+      textarea.addEventListener("input", () => {
+        clearTimeout(saveTimeout);
+        document.getElementById("feedback-status").textContent = "";
+        saveTimeout = setTimeout(() => saveCurrentFeedback(), 800);
+      });
+    }
+
+    // ---- Navigation ----
+    function navigate(delta) {
+      const newIndex = currentIndex + delta;
+      if (newIndex >= 0 && newIndex < EMBEDDED_DATA.runs.length) {
+        saveCurrentFeedback();
+        showRun(newIndex);
+      }
+    }
+
+    function updateNavButtons() {
+      document.getElementById("prev-btn").disabled = currentIndex === 0;
+      document.getElementById("next-btn").disabled =
+        currentIndex === EMBEDDED_DATA.runs.length - 1;
+    }
+
+    // ---- Show a run ----
+    function showRun(index) {
+      currentIndex = index;
+      const run = EMBEDDED_DATA.runs[index];
+
+      // Progress
+      document.getElementById("progress").textContent =
+        `${index + 1} of ${EMBEDDED_DATA.runs.length}`;
+
+      // Prompt
+      document.getElementById("prompt-text").textContent = run.prompt;
+
+      // Config badge
+      const badge = document.getElementById("config-badge");
+      const configMatch = run.id.match(/(with_skill|without_skill|new_skill|old_skill)/);
+      if (configMatch) {
+        const config = configMatch[1];
+        const isBaseline = config === "without_skill" || config === "old_skill";
+        badge.textContent = config.replace(/_/g, " ");
+        badge.className = "config-badge " + (isBaseline ? "config-baseline" : "config-primary");
+        badge.style.display = "inline-block";
+      } else {
+        badge.style.display = "none";
+      }
+
+      // Outputs
+      renderOutputs(run);
+
+      // Previous outputs
+      renderPrevOutputs(run);
+
+      // Grades
+      renderGrades(run);
+
+      // Previous feedback
+      const prevFb = (EMBEDDED_DATA.previous_feedback || {})[run.id];
+      const prevEl = document.getElementById("prev-feedback");
+      if (prevFb) {
+        document.getElementById("prev-feedback-text").textContent = prevFb;
+        prevEl.style.display = "block";
+      } else {
+        prevEl.style.display = "none";
+      }
+
+      // Feedback
+      document.getElementById("feedback").value = feedbackMap[run.id] || "";
+      document.getElementById("feedback-status").textContent = "";
+
+      updateNavButtons();
+
+      // Track visited runs and promote done button when all visited
+      visitedRuns.add(index);
+      const doneBtn = document.getElementById("done-btn");
+      if (visitedRuns.size >= EMBEDDED_DATA.runs.length) {
+        doneBtn.classList.add("ready");
+      }
+
+      // Scroll main content to top
+      document.querySelector(".main").scrollTop = 0;
+    }
+
+    // ---- Render outputs ----
+    function renderOutputs(run) {
+      const container = document.getElementById("outputs-body");
+      container.innerHTML = "";
+
+      const outputs = run.outputs || [];
+      if (outputs.length === 0) {
+        container.innerHTML = '<div class="empty-state">No output files</div>';
+        return;
+      }
+
+      for (const file of outputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        // Always show file header with download link
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const content = document.createElement("div");
+        content.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          content.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          content.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          content.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(content, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          content.appendChild(a);
+        } else if (file.type === "error") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          pre.style.color = "var(--red)";
+          content.appendChild(pre);
+        }
+
+        fileDiv.appendChild(content);
+        container.appendChild(fileDiv);
+      }
+    }
+
+    // ---- XLSX rendering via SheetJS ----
+    function renderXlsx(container, b64Data) {
+      try {
+        const raw = Uint8Array.from(atob(b64Data), c => c.charCodeAt(0));
+        const wb = XLSX.read(raw, { type: "array" });
+
+        for (let i = 0; i < wb.SheetNames.length; i++) {
+          const sheetName = wb.SheetNames[i];
+          const ws = wb.Sheets[sheetName];
+
+          if (wb.SheetNames.length > 1) {
+            const sheetLabel = document.createElement("div");
+            sheetLabel.style.cssText =
+              "font-weight:600; font-size:0.8rem; color:#b0aea5; margin-top:0.5rem; margin-bottom:0.25rem;";
+            sheetLabel.textContent = "Sheet: " + sheetName;
+            container.appendChild(sheetLabel);
+          }
+
+          const htmlStr = XLSX.utils.sheet_to_html(ws, { editable: false });
+          const wrapper = document.createElement("div");
+          wrapper.innerHTML = htmlStr;
+          container.appendChild(wrapper);
+        }
+      } catch (err) {
+        container.textContent = "Error rendering spreadsheet: " + err.message;
+      }
+    }
+
+    // ---- Grades ----
+    function renderGrades(run) {
+      const section = document.getElementById("grades-section");
+      const content = document.getElementById("grades-content");
+
+      if (!run.grading) {
+        section.style.display = "none";
+        return;
+      }
+
+      const grading = run.grading;
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("grades-arrow").classList.remove("open");
+
+      const summary = grading.summary || {};
+      const expectations = grading.expectations || [];
+
+      let html = '<div style="padding: 1rem;">';
+
+      // Summary line
+      const passRate = summary.pass_rate != null
+        ? Math.round(summary.pass_rate * 100) + "%"
+        : "?";
+      const badgeClass = summary.pass_rate >= 0.8 ? "grade-pass" : summary.pass_rate >= 0.5 ? "" : "grade-fail";
+      html += '<div class="grades-summary">';
+      html += '<span class="grade-badge ' + badgeClass + '">' + passRate + '</span>';
+      html += '<span>' + (summary.passed || 0) + ' passed, ' + (summary.failed || 0) + ' failed of ' + (summary.total || 0) + '</span>';
+      html += '</div>';
+
+      // Assertions list
+      html += '<ul class="assertion-list">';
+      for (const exp of expectations) {
+        const statusClass = exp.passed ? "pass" : "fail";
+        const statusIcon = exp.passed ? "\u2713" : "\u2717";
+        html += '<li class="assertion-item">';
+        html += '<span class="assertion-status ' + statusClass + '">' + statusIcon + '</span>';
+        html += '<span>' + escapeHtml(exp.text) + '</span>';
+        if (exp.evidence) {
+          html += '<div class="assertion-evidence">' + escapeHtml(exp.evidence) + '</div>';
+        }
+        html += '</li>';
+      }
+      html += '</ul>';
+
+      html += '</div>';
+      content.innerHTML = html;
+    }
+
+    function toggleGrades() {
+      const content = document.getElementById("grades-content");
+      const arrow = document.getElementById("grades-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Previous outputs (collapsible) ----
+    function renderPrevOutputs(run) {
+      const section = document.getElementById("prev-outputs-section");
+      const content = document.getElementById("prev-outputs-content");
+      const prevOutputs = (EMBEDDED_DATA.previous_outputs || {})[run.id];
+
+      if (!prevOutputs || prevOutputs.length === 0) {
+        section.style.display = "none";
+        return;
+      }
+
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("prev-outputs-arrow").classList.remove("open");
+
+      // Render the files into the content area
+      content.innerHTML = "";
+      const wrapper = document.createElement("div");
+      wrapper.style.padding = "1rem";
+
+      for (const file of prevOutputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const fc = document.createElement("div");
+        fc.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          fc.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          fc.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          fc.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(fc, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          fc.appendChild(a);
+        }
+
+        fileDiv.appendChild(fc);
+        wrapper.appendChild(fileDiv);
+      }
+
+      content.appendChild(wrapper);
+    }
+
+    function togglePrevOutputs() {
+      const content = document.getElementById("prev-outputs-content");
+      const arrow = document.getElementById("prev-outputs-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Feedback (saved to server -> feedback.json) ----
+    function saveCurrentFeedback() {
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // Build reviews array from map
+      const reviews = [];
+      for (const [run_id, feedback] of Object.entries(feedbackMap)) {
+        if (feedback.trim()) {
+          reviews.push({ run_id, feedback, timestamp: new Date().toISOString() });
+        }
+      }
+
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviews, status: "in_progress" }),
+      }).then(() => {
+        document.getElementById("feedback-status").textContent = "Saved";
+      }).catch(() => {
+        // Static mode or server unavailable — no-op on auto-save,
+        // feedback will be downloaded on final submit
+        document.getElementById("feedback-status").textContent = "Will download on submit";
+      });
+    }
+
+    // ---- Done ----
+    function showDoneDialog() {
+      // Save current textarea to feedbackMap (but don't POST yet)
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // POST once with status: complete — include ALL runs so the model
+      // can distinguish "no feedback" (looks good) from "not reviewed"
+      const reviews = [];
+      const ts = new Date().toISOString();
+      for (const r of EMBEDDED_DATA.runs) {
+        reviews.push({ run_id: r.id, feedback: feedbackMap[r.id] || "", timestamp: ts });
+      }
+      const payload = JSON.stringify({ reviews, status: "complete" }, null, 2);
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      }).then(() => {
+        document.getElementById("done-overlay").classList.add("visible");
+      }).catch(() => {
+        // Server not available (static mode) — download as file
+        const blob = new Blob([payload], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "feedback.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        document.getElementById("done-overlay").classList.add("visible");
+      });
+    }
+
+    function closeDoneDialog() {
+      // Reset status back to in_progress
+      saveCurrentFeedback();
+      document.getElementById("done-overlay").classList.remove("visible");
+    }
+
+    // ---- Toast ----
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.add("visible");
+      setTimeout(() => toast.classList.remove("visible"), 2000);
+    }
+
+    // ---- Keyboard nav ----
+    document.addEventListener("keydown", (e) => {
+      // Don't capture when typing in textarea
+      if (e.target.tagName === "TEXTAREA") return;
+
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        navigate(-1);
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        navigate(1);
+      }
+    });
+
+    // ---- Util ----
+    function getDownloadUri(file) {
+      if (file.data_uri) return file.data_uri;
+      if (file.data_b64) return "data:application/octet-stream;base64," + file.data_b64;
+      if (file.type === "text") return "data:text/plain;charset=utf-8," + encodeURIComponent(file.content);
+      return "#";
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // ---- View switching ----
+    function switchView(view) {
+      document.querySelectorAll(".view-tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".view-panel").forEach(p => p.classList.remove("active"));
+      document.querySelector(`[onclick="switchView('${view}')"]`).classList.add("active");
+      document.getElementById("panel-" + view).classList.add("active");
+    }
+
+    // ---- Benchmark rendering ----
+    function renderBenchmark() {
+      const data = EMBEDDED_DATA.benchmark;
+      if (!data) return;
+
+      // Show the tabs
+      document.getElementById("view-tabs").style.display = "flex";
+
+      const container = document.getElementById("benchmark-content");
+      const summary = data.run_summary || {};
+      const metadata = data.metadata || {};
+      const notes = data.notes || [];
+
+      let html = "";
+
+      // Header
+      html += "<h2 style='font-family: Poppins, sans-serif; margin-bottom: 0.5rem;'>Benchmark Results</h2>";
+      html += "<p style='color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1.25rem;'>";
+      if (metadata.skill_name) html += "<strong>" + escapeHtml(metadata.skill_name) + "</strong> &mdash; ";
+      if (metadata.timestamp) html += metadata.timestamp + " &mdash; ";
+      if (metadata.evals_run) html += "Evals: " + metadata.evals_run.join(", ") + " &mdash; ";
+      html += (metadata.runs_per_configuration || "?") + " runs per configuration";
+      html += "</p>";
+
+      // Summary table
+      html += '<table class="benchmark-table">';
+
+      function fmtStat(stat, pct) {
+        if (!stat) return "—";
+        const suffix = pct ? "%" : "";
+        const m = pct ? (stat.mean * 100).toFixed(0) : stat.mean.toFixed(1);
+        const s = pct ? (stat.stddev * 100).toFixed(0) : stat.stddev.toFixed(1);
+        return m + suffix + " ± " + s + suffix;
+      }
+
+      function deltaClass(val) {
+        if (!val) return "";
+        const n = parseFloat(val);
+        if (n > 0) return "benchmark-delta-positive";
+        if (n < 0) return "benchmark-delta-negative";
+        return "";
+      }
+
+      // Discover config names dynamically (everything except "delta")
+      const configs = Object.keys(summary).filter(k => k !== "delta");
+      const configA = configs[0] || "config_a";
+      const configB = configs[1] || "config_b";
+      const labelA = configA.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const labelB = configB.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const a = summary[configA] || {};
+      const b = summary[configB] || {};
+      const delta = summary.delta || {};
+
+      html += "<thead><tr><th>Metric</th><th>" + escapeHtml(labelA) + "</th><th>" + escapeHtml(labelB) + "</th><th>Delta</th></tr></thead>";
+      html += "<tbody>";
+
+      html += "<tr><td><strong>Pass Rate</strong></td>";
+      html += "<td>" + fmtStat(a.pass_rate, true) + "</td>";
+      html += "<td>" + fmtStat(b.pass_rate, true) + "</td>";
+      html += '<td class="' + deltaClass(delta.pass_rate) + '">' + (delta.pass_rate || "—") + "</td></tr>";
+
+      // Time (only show row if data exists)
+      if (a.time_seconds || b.time_seconds) {
+        html += "<tr><td><strong>Time (s)</strong></td>";
+        html += "<td>" + fmtStat(a.time_seconds, false) + "</td>";
+        html += "<td>" + fmtStat(b.time_seconds, false) + "</td>";
+        html += '<td class="' + deltaClass(delta.time_seconds) + '">' + (delta.time_seconds ? delta.time_seconds + "s" : "—") + "</td></tr>";
+      }
+
+      // Tokens (only show row if data exists)
+      if (a.tokens || b.tokens) {
+        html += "<tr><td><strong>Tokens</strong></td>";
+        html += "<td>" + fmtStat(a.tokens, false) + "</td>";
+        html += "<td>" + fmtStat(b.tokens, false) + "</td>";
+        html += '<td class="' + deltaClass(delta.tokens) + '">' + (delta.tokens || "—") + "</td></tr>";
+      }
+
+      html += "</tbody></table>";
+
+      // Per-eval breakdown (if runs data available)
+      const runs = data.runs || [];
+      if (runs.length > 0) {
+        const evalIds = [...new Set(runs.map(r => r.eval_id))].sort((a, b) => a - b);
+
+        html += "<h3 style='font-family: Poppins, sans-serif; margin-bottom: 0.75rem;'>Per-Eval Breakdown</h3>";
+
+        const hasTime = runs.some(r => r.result && r.result.time_seconds != null);
+        const hasErrors = runs.some(r => r.result && r.result.errors > 0);
+
+        for (const evalId of evalIds) {
+          const evalRuns = runs.filter(r => r.eval_id === evalId);
+          const evalName = evalRuns[0] && evalRuns[0].eval_name ? evalRuns[0].eval_name : "Eval " + evalId;
+
+          html += "<h4 style='font-family: Poppins, sans-serif; margin: 1rem 0 0.5rem; color: var(--text);'>" + escapeHtml(evalName) + "</h4>";
+          html += '<table class="benchmark-table">';
+          html += "<thead><tr><th>Config</th><th>Run</th><th>Pass Rate</th>";
+          if (hasTime) html += "<th>Time (s)</th>";
+          if (hasErrors) html += "<th>Crashes During Execution</th>";
+          html += "</tr></thead>";
+          html += "<tbody>";
+
+          // Group by config and render with average rows
+          const configGroups = [...new Set(evalRuns.map(r => r.configuration))];
+          for (let ci = 0; ci < configGroups.length; ci++) {
+            const config = configGroups[ci];
+            const configRuns = evalRuns.filter(r => r.configuration === config);
+            if (configRuns.length === 0) continue;
+
+            const rowClass = ci === 0 ? "benchmark-row-with" : "benchmark-row-without";
+            const configLabel = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+
+            for (const run of configRuns) {
+              const r = run.result || {};
+              const prClass = r.pass_rate >= 0.8 ? "benchmark-delta-positive" : r.pass_rate < 0.5 ? "benchmark-delta-negative" : "";
+              html += '<tr class="' + rowClass + '">';
+              html += "<td>" + configLabel + "</td>";
+              html += "<td>" + run.run_number + "</td>";
+              html += '<td class="' + prClass + '">' + ((r.pass_rate || 0) * 100).toFixed(0) + "% (" + (r.passed || 0) + "/" + (r.total || 0) + ")</td>";
+              if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
+              if (hasErrors) html += "<td>" + (r.errors || 0) + "</td>";
+              html += "</tr>";
+            }
+
+            // Average row
+            const rates = configRuns.map(r => (r.result || {}).pass_rate || 0);
+            const avgRate = rates.reduce((a, b) => a + b, 0) / rates.length;
+            const avgPrClass = avgRate >= 0.8 ? "benchmark-delta-positive" : avgRate < 0.5 ? "benchmark-delta-negative" : "";
+            html += '<tr class="benchmark-row-avg ' + rowClass + '">';
+            html += "<td>" + configLabel + "</td>";
+            html += "<td>Avg</td>";
+            html += '<td class="' + avgPrClass + '">' + (avgRate * 100).toFixed(0) + "%</td>";
+            if (hasTime) {
+              const times = configRuns.map(r => (r.result || {}).time_seconds).filter(t => t != null);
+              html += "<td>" + (times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : "—") + "</td>";
+            }
+            if (hasErrors) html += "<td></td>";
+            html += "</tr>";
+          }
+          html += "</tbody></table>";
+
+          // Per-assertion detail for this eval
+          const runsWithExpectations = {};
+          for (const config of configGroups) {
+            runsWithExpectations[config] = evalRuns.filter(r => r.configuration === config && r.expectations && r.expectations.length > 0);
+          }
+          const hasAnyExpectations = Object.values(runsWithExpectations).some(runs => runs.length > 0);
+          if (hasAnyExpectations) {
+            // Collect all unique assertion texts across all configs
+            const allAssertions = [];
+            const seen = new Set();
+            for (const config of configGroups) {
+              for (const run of runsWithExpectations[config]) {
+                for (const exp of (run.expectations || [])) {
+                  if (!seen.has(exp.text)) {
+                    seen.add(exp.text);
+                    allAssertions.push(exp.text);
+                  }
+                }
+              }
+            }
+
+            html += '<table class="benchmark-table" style="margin-top: 0.5rem;">';
+            html += "<thead><tr><th>Assertion</th>";
+            for (const config of configGroups) {
+              const label = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+              html += "<th>" + escapeHtml(label) + "</th>";
+            }
+            html += "</tr></thead><tbody>";
+
+            for (const assertionText of allAssertions) {
+              html += "<tr><td>" + escapeHtml(assertionText) + "</td>";
+
+              for (const config of configGroups) {
+                html += "<td>";
+                for (const run of runsWithExpectations[config]) {
+                  const exp = (run.expectations || []).find(e => e.text === assertionText);
+                  if (exp) {
+                    const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
+                    const icon = exp.passed ? "\u2713" : "\u2717";
+                    html += '<span class="' + cls + '" title="Run ' + run.run_number + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
+                  } else {
+                    html += "— ";
+                  }
+                }
+                html += "</td>";
+              }
+              html += "</tr>";
+            }
+            html += "</tbody></table>";
+          }
+        }
+      }
+
+      // Notes
+      if (notes.length > 0) {
+        html += '<div class="benchmark-notes">';
+        html += "<h3>Analysis Notes</h3>";
+        html += "<ul>";
+        for (const note of notes) {
+          html += "<li>" + escapeHtml(note) + "</li>";
+        }
+        html += "</ul></div>";
+      }
+
+      container.innerHTML = html;
+    }
+
+    // ---- Start ----
+    init();
+    renderBenchmark();
+  </script>
+</body>
+</html>

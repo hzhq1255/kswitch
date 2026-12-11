@@ -1,0 +1,6 @@
+{
+  "eval_id": 1,
+  "eval_name": "probe-identity-traps",
+  "prompt": "kubenav probe 里状态列显示可用，但身份检查列一个终端显示「接口不可用」，另一台显示「认证失败」。这两者分别是什么意思？各需要我做什么？",
+  "assertions": []
+}
