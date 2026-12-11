@@ -1,0 +1,12 @@
+{
+  "eval_id": 1,
+  "eval_name": "audit-doc-drift",
+  "prompt": "审计 docs/reference 下现有契约页与当前实现是否一致，修正过时或错误的描述。",
+  "assertions": [
+    "将 ns 摘要不匹配的错误分类改为 managed entry changed outside kubenav 对应中文",
+    "将 probe --all 部分失败的退出码改为 1",
+    "保留真正库外配置与受管条目摘要不匹配的区分",
+    "运行 check_docs.py 且通过",
+    "未修改代码或无关文档"
+  ]
+}

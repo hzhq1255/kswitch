@@ -1,0 +1,1325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eval Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Lora:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #faf9f5;
+      --surface: #ffffff;
+      --border: #e8e6dc;
+      --text: #141413;
+      --text-muted: #b0aea5;
+      --accent: #d97757;
+      --accent-hover: #c4613f;
+      --green: #788c5d;
+      --green-bg: #eef2e8;
+      --red: #c44;
+      --red-bg: #fceaea;
+      --header-bg: #141413;
+      --header-text: #faf9f5;
+      --radius: 6px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Lora', Georgia, serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---- Header ---- */
+    .header {
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .header h1 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    .header .instructions {
+      font-size: 0.8rem;
+      opacity: 0.7;
+      margin-top: 0.25rem;
+    }
+    .header .progress {
+      font-size: 0.875rem;
+      opacity: 0.8;
+      text-align: right;
+    }
+
+    /* ---- Main content ---- */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.5rem 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* ---- Sections ---- */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      flex-shrink: 0;
+    }
+    .section-header {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.75rem 1rem;
+      font-size: 0.75rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .section-body {
+      padding: 1rem;
+    }
+
+    /* ---- Config badge ---- */
+    .config-badge {
+      display: inline-block;
+      padding: 0.2rem 0.625rem;
+      border-radius: 9999px;
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-left: 0.75rem;
+      vertical-align: middle;
+    }
+    .config-badge.config-primary {
+      background: rgba(33, 150, 243, 0.12);
+      color: #1976d2;
+    }
+    .config-badge.config-baseline {
+      background: rgba(255, 193, 7, 0.15);
+      color: #f57f17;
+    }
+
+    /* ---- Prompt ---- */
+    .prompt-text {
+      white-space: pre-wrap;
+      font-size: 0.9375rem;
+      line-height: 1.6;
+    }
+
+    /* ---- Outputs ---- */
+    .output-file {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .output-file + .output-file {
+      margin-top: 1rem;
+    }
+    .output-file-header {
+      padding: 0.5rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .output-file-header .dl-btn {
+      font-size: 0.7rem;
+      color: var(--accent);
+      text-decoration: none;
+      cursor: pointer;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-weight: 500;
+      opacity: 0.8;
+    }
+    .output-file-header .dl-btn:hover {
+      opacity: 1;
+      text-decoration: underline;
+    }
+    .output-file-content {
+      padding: 0.75rem;
+      overflow-x: auto;
+    }
+    .output-file-content pre {
+      font-size: 0.8125rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+    }
+    .output-file-content img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+    .output-file-content iframe {
+      width: 100%;
+      height: 600px;
+      border: none;
+    }
+    .output-file-content table {
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+      width: 100%;
+    }
+    .output-file-content table td,
+    .output-file-content table th {
+      border: 1px solid var(--border);
+      padding: 0.375rem 0.5rem;
+      text-align: left;
+    }
+    .output-file-content table th {
+      background: var(--bg);
+      font-weight: 600;
+    }
+    .output-file-content .download-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 1rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    .output-file-content .download-link:hover {
+      background: var(--border);
+    }
+    .empty-state {
+      color: var(--text-muted);
+      font-style: italic;
+      padding: 2rem;
+      text-align: center;
+    }
+
+    /* ---- Feedback ---- */
+    .prev-feedback {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0.625rem 0.75rem;
+      margin-top: 0.75rem;
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .prev-feedback-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.25rem;
+      color: var(--text-muted);
+    }
+    .feedback-textarea {
+      width: 100%;
+      min-height: 100px;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 0.9375rem;
+      line-height: 1.5;
+      resize: vertical;
+      color: var(--text);
+    }
+    .feedback-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    }
+    .feedback-status {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.5rem;
+      min-height: 1.1em;
+    }
+
+    /* ---- Grades (collapsible) ---- */
+    .grades-toggle {
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .grades-toggle:hover {
+      color: var(--accent);
+    }
+    .grades-toggle .arrow {
+      margin-right: 0.5rem;
+      transition: transform 0.15s;
+      font-size: 0.75rem;
+    }
+    .grades-toggle .arrow.open {
+      transform: rotate(90deg);
+    }
+    .grades-content {
+      display: none;
+      margin-top: 0.75rem;
+    }
+    .grades-content.open {
+      display: block;
+    }
+    .grades-summary {
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .grade-badge {
+      display: inline-block;
+      padding: 0.125rem 0.5rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .grade-pass { background: var(--green-bg); color: var(--green); }
+    .grade-fail { background: var(--red-bg); color: var(--red); }
+    .assertion-list {
+      list-style: none;
+    }
+    .assertion-item {
+      padding: 0.625rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8125rem;
+    }
+    .assertion-item:last-child { border-bottom: none; }
+    .assertion-status {
+      font-weight: 600;
+      margin-right: 0.5rem;
+    }
+    .assertion-status.pass { color: var(--green); }
+    .assertion-status.fail { color: var(--red); }
+    .assertion-evidence {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      margin-top: 0.25rem;
+      padding-left: 1.5rem;
+    }
+
+    /* ---- View tabs ---- */
+    .view-tabs {
+      display: flex;
+      gap: 0;
+      padding: 0 2rem;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .view-tab {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.625rem 1.25rem;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: var(--text-muted);
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+    }
+    .view-tab:hover { color: var(--text); }
+    .view-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .view-panel { display: none; }
+    .view-panel.active { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+
+    /* ---- Benchmark view ---- */
+    .benchmark-view {
+      padding: 1.5rem 2rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .benchmark-table {
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 0.8125rem;
+      width: 100%;
+      margin-bottom: 1.5rem;
+    }
+    .benchmark-table th, .benchmark-table td {
+      padding: 0.625rem 0.75rem;
+      text-align: left;
+      border: 1px solid var(--border);
+    }
+    .benchmark-table th {
+      font-family: 'Poppins', sans-serif;
+      background: var(--header-bg);
+      color: var(--header-text);
+      font-weight: 500;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .benchmark-table tr:hover { background: var(--bg); }
+    .benchmark-table tr.benchmark-row-with { background: rgba(33, 150, 243, 0.06); }
+    .benchmark-table tr.benchmark-row-without { background: rgba(255, 193, 7, 0.06); }
+    .benchmark-table tr.benchmark-row-with:hover { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-without:hover { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-table tr.benchmark-row-avg { font-weight: 600; border-top: 2px solid var(--border); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-with { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-without { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-delta-positive { color: var(--green); font-weight: 600; }
+    .benchmark-delta-negative { color: var(--red); font-weight: 600; }
+    .benchmark-notes {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+    }
+    .benchmark-notes h3 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+    }
+    .benchmark-notes ul {
+      list-style: disc;
+      padding-left: 1.25rem;
+    }
+    .benchmark-notes li {
+      font-size: 0.8125rem;
+      line-height: 1.6;
+      margin-bottom: 0.375rem;
+    }
+    .benchmark-empty {
+      color: var(--text-muted);
+      font-style: italic;
+      text-align: center;
+      padding: 3rem;
+    }
+
+    /* ---- Navigation ---- */
+    .nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 2rem;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .nav-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text);
+      transition: all 0.15s;
+    }
+    .nav-btn:hover:not(:disabled) {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .nav-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .done-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.5rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+    .done-btn:hover {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .done-btn.ready {
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+    }
+    .done-btn.ready:hover {
+      background: var(--accent-hover);
+    }
+    /* ---- Done overlay ---- */
+    .done-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 100;
+      justify-content: center;
+      align-items: center;
+    }
+    .done-overlay.visible {
+      display: flex;
+    }
+    .done-card {
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 2rem 3rem;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      max-width: 500px;
+    }
+    .done-card h2 {
+      font-size: 1.5rem;
+      margin-bottom: 0.5rem;
+    }
+    .done-card p {
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+      line-height: 1.5;
+    }
+    .done-card .btn-row {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: center;
+    }
+    .done-card button {
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+    }
+    .done-card button:hover {
+      background: var(--bg);
+    }
+    /* ---- Toast ---- */
+    .toast {
+      position: fixed;
+      bottom: 5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 0.625rem 1.25rem;
+      border-radius: var(--radius);
+      font-size: 0.875rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 200;
+    }
+    .toast.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" style="height:100vh; display:flex; flex-direction:column;">
+    <div class="header">
+      <div>
+        <h1>Eval Review: <span id="skill-name"></span></h1>
+        <div class="instructions">Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, copy feedback and paste into Claude Code.</div>
+      </div>
+      <div class="progress" id="progress"></div>
+    </div>
+
+    <!-- View tabs (only shown when benchmark data exists) -->
+    <div class="view-tabs" id="view-tabs" style="display:none;">
+      <button class="view-tab active" onclick="switchView('outputs')">Outputs</button>
+      <button class="view-tab" onclick="switchView('benchmark')">Benchmark</button>
+    </div>
+
+    <!-- Outputs panel (qualitative review) -->
+    <div class="view-panel active" id="panel-outputs">
+    <div class="main">
+      <!-- Prompt -->
+      <div class="section">
+        <div class="section-header">Prompt <span class="config-badge" id="config-badge" style="display:none;"></span></div>
+        <div class="section-body">
+          <div class="prompt-text" id="prompt-text"></div>
+        </div>
+      </div>
+
+      <!-- Outputs -->
+      <div class="section">
+        <div class="section-header">Output</div>
+        <div class="section-body" id="outputs-body">
+          <div class="empty-state">No output files found</div>
+        </div>
+      </div>
+
+      <!-- Previous Output (collapsible) -->
+      <div class="section" id="prev-outputs-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="togglePrevOutputs()">
+            <span class="arrow" id="prev-outputs-arrow">&#9654;</span>
+            Previous Output
+          </div>
+        </div>
+        <div class="grades-content" id="prev-outputs-content"></div>
+      </div>
+
+      <!-- Grades (collapsible) -->
+      <div class="section" id="grades-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="toggleGrades()">
+            <span class="arrow" id="grades-arrow">&#9654;</span>
+            Formal Grades
+          </div>
+        </div>
+        <div class="grades-content" id="grades-content"></div>
+      </div>
+
+      <!-- Feedback -->
+      <div class="section">
+        <div class="section-header">Your Feedback</div>
+        <div class="section-body">
+          <textarea
+            class="feedback-textarea"
+            id="feedback"
+            placeholder="What do you think of this output? Any issues, suggestions, or things that look great?"
+          ></textarea>
+          <div class="feedback-status" id="feedback-status"></div>
+          <div class="prev-feedback" id="prev-feedback" style="display:none;">
+            <div class="prev-feedback-label">Previous feedback</div>
+            <div id="prev-feedback-text"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nav" id="outputs-nav">
+      <button class="nav-btn" id="prev-btn" onclick="navigate(-1)">&#8592; Previous</button>
+      <button class="done-btn" id="done-btn" onclick="showDoneDialog()">Submit All Reviews</button>
+      <button class="nav-btn" id="next-btn" onclick="navigate(1)">Next &#8594;</button>
+    </div>
+    </div><!-- end panel-outputs -->
+
+    <!-- Benchmark panel (quantitative stats) -->
+    <div class="view-panel" id="panel-benchmark">
+      <div class="benchmark-view" id="benchmark-content">
+        <div class="benchmark-empty">No benchmark data available. Run a benchmark to see quantitative results here.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Done overlay -->
+  <div class="done-overlay" id="done-overlay">
+    <div class="done-card">
+      <h2>Review Complete</h2>
+      <p>Your feedback has been saved. Go back to your Claude Code session and tell Claude you're done reviewing.</p>
+      <div class="btn-row">
+        <button onclick="closeDoneDialog()">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ---- Embedded data (injected by generate_review.py) ----
+    const EMBEDDED_DATA = {"skill_name": "docs-maintenance", "runs": [{"id": "eval-0-current-contract-with_skill-run-1", "prompt": "\u4e3a `kubenav current` \u8865\u4e00\u4efd\u89c4\u683c\u5951\u7ea6\u9875\uff0c\u5e76\u767b\u8bb0\u5230\u7d22\u5f15\u3002", "eval_id": 0, "outputs": [{"name": "changes.diff", "type": "binary", "mime": "application/octet-stream", "data_uri": "data:application/octet-stream;base64,ZGlmZiAtLWdpdCBhL2RvY3MvcmVmZXJlbmNlL1JFQURNRS5tZCBiL2RvY3MvcmVmZXJlbmNlL1JFQURNRS5tZAppbmRleCBhMzVkODRmLi5lMzAzZjkyIDEwMDY0NAotLS0gYS9kb2NzL3JlZmVyZW5jZS9SRUFETUUubWQKKysrIGIvZG9jcy9yZWZlcmVuY2UvUkVBRE1FLm1kCkBAIC03LDcgKzcsNyBAQAogfCDlkb3ku6QgfCDnlKjkvovljIUgfCDlpZHnuqbpobUgfAogfCAtLS0gfCAtLS0gfCAtLS0gfAogfCBgYmFja3VwYCB8IGBjb21tYW5kcy90cmFuc2ZlcmAgfCDij7Mg5b6F6KGlIHwKLXwgYGN1cnJlbnRgIHwgYGNvbW1hbmRzL2FjdGl2YXRpb25gIHwg4o+zIOW+heihpSB8Cit8IGBjdXJyZW50YCB8IGBjb21tYW5kcy9hY3RpdmF0aW9uYCB8IOKchSBbY3VycmVudF0oY2xpL2N1cnJlbnQubWQpIHwKIHwgYGVkaXRgIHwgYGNvbW1hbmRzL2RpcmVjdG9yeWAgfCDij7Mg5b6F6KGlIHwKIHwgYGltcG9ydGAgfCBgY29tbWFuZHMvaW1wb3J0Y29uZmlnYCB8IOKPsyDlvoXooaUgfAogfCBgbHNgIHwgYGNvbW1hbmRzL2RpcmVjdG9yeWAgfCDij7Mg5b6F6KGlIHwKZGlmZiAtLWdpdCBhL2RvY3MvcmVmZXJlbmNlL2NsaS9jdXJyZW50Lm1kIGIvZG9jcy9yZWZlcmVuY2UvY2xpL2N1cnJlbnQubWQKbmV3IGZpbGUgbW9kZSAxMDA2NDQKaW5kZXggMDAwMDAwMC4uZWJlNzljYQotLS0gL2Rldi9udWxsCisrKyBiL2RvY3MvcmVmZXJlbmNlL2NsaS9jdXJyZW50Lm1kCkBAIC0wLDAgKzEsMTE5IEBACisjIGBrdWJlbmF2IGN1cnJlbnRgCisKKz4g5qC45a+55Z+65YeG77yaMjAyNi0xMi0xMSAvIGBtYWluQDIxY2U1OTlgCisKK+ivu+WPluiwg+eUqOi/m+eoi+WunumZheeUn+aViOeahCBrdWJlY29uZmln77yM6L6T5Ye6IGNvbnRleHTjgIFBUEkg5Zyw5Z2A44CB55So5oi35LiO6ZuG576k5byV55So44CB5ZG95ZCN56m66Ze05Y+K5p2l5rqQ44CC5ZG95Luk5Y+q6K+777ya5LiN5YiH5o2i6buY6K6k44CB5LiN5L+u5pS55p2h55uu77yM5Lmf5LiN5pS55Y+Y5b2T5YmNIHNoZWxsIOeahCBgS1VCRUNPTkZJR2DjgIIKKworIyMg6K+t5rOVCisKK2BgYHNoCitrdWJlbmF2IGN1cnJlbnQgICAgICAgICAgICAgICAgICAgICMg5Lq66K+76K+m5oOFCitrdWJlbmF2IGN1cnJlbnQgLS1wcm9tcHQgICAgICAgICAgICMg5py65Zmo6K+75Y+W77ya5pi+56S65ZCN56ew44CBY29udGV4dOOAgW5hbWVzcGFjZQora3ViZW5hdiBjdXJyZW50IC0tZ2V0LWNvbmZpZy1uYW1lICAjIOS7peS4i+S4gOasoeWPquaOpeWPl+S4gOS4qgora3ViZW5hdiBjdXJyZW50IC0tZ2V0LWNvbnRleHQKK2t1YmVuYXYgY3VycmVudCAtLWdldC11c2VyCitrdWJlbmF2IGN1cnJlbnQgLS1nZXQtY2x1c3Rlcgora3ViZW5hdiBjdXJyZW50IC0tZ2V0LW5hbWVzcGFjZQorYGBgCisKK3wg6YCJ6aG5IHwg6L6T5Ye6IHwKK3wgLS0tIHwgLS0tIHwKK3wgYC0tcHJvbXB0YCB8IOS4ieihjO+8muaYvuekuuWQjeensOOAgWNvbnRleHTjgIFuYW1lc3BhY2UgfAorfCBgLS1nZXQtY29uZmlnLW5hbWVgIHwg5LiA6KGM6YWN572u5ZCN56ew77ya5Y+X566h5p2h55uu5ZCN56ew77yM5ZCm5YiZ5Li6IGNvbnRleHQg5ZCNIHwKK3wgYC0tZ2V0LWNvbnRleHRgIHwg5LiA6KGM55Sf5pWIIGNvbnRleHQg5ZCNIHwKK3wgYC0tZ2V0LXVzZXJgIHwg5LiA6KGMIGt1YmVjb25maWcg55So5oi35byV55So5ZCN77yb5pyq6YWN572u5pe25Li656m66KGMIHwKK3wgYC0tZ2V0LWNsdXN0ZXJgIHwg5LiA6KGM6ZuG576k5byV55So5ZCNIHwKK3wgYC0tZ2V0LW5hbWVzcGFjZWAgfCDkuIDooYzlkb3lkI3nqbrpl7TvvJvmnKrorr7nva7ml7bkuLogYGRlZmF1bHRgIHwKKwor5LiN5o6l5Y+X5L2N572u5Y+C5pWw77yM6YCJ6aG55b+F6aG75L2c5Li65ZSv5LiA5Y+C5pWw5a6M5pW05Ye6546w44CCYC0tcHJvbXB0PXRydWVg44CBYC0tZ2V0LWNvbnRleHQgLS1nZXQtdXNlcmDjgIFgY3VycmVudCAtLWAg5ZKMIGBjdXJyZW50IC0taGVscGAg6YO95oyJ5Y+C5pWw6ZSZ6K+v5aSE55CG77yM5LiN5Lya5bGV5byA5oiQ5biu5Yqp5oiW5aSa5a2X5q616L6T5Ye644CC5LqU5LiqIGAtLWdldC0qYCDpgInpobnms6jlhozlnKjluK7liqnlkowgYF9fY29tbWFuZF9tZXRhZGF0YSBmbGFncyBjdXJyZW50YCDkuK3vvJtgLS1wcm9tcHRgIOWPquS4uuaXouaciSBzaGVsbCDljY/orq7kv53nlZnvvIzkuI3lh7rnjrDlnKjluK7liqnph4zjgIIKKworIyMg5L2c55So5Z+fCisKK+WPquW9seWTjeS4gOasoeivu+WPlu+8jOS4jeaUueWPmOS7u+S9leeKtuaAgeOAgumFjee9ruadpea6kOeUseiwg+eUqOi/m+eoi+eOr+Wig+WGs+Wumu+8mgorCistIGBLVUJFQ09ORklHYCDmnKrorr7nva7miJbkuLrnqbrvvJrlj6ror7vlj5YgYH4vLmt1YmUvY29uZmlnYOOAggorLSBgS1VCRUNPTkZJR2Ag5pyJ5YC877ya5oyJIGBmaWxlcGF0aC5TcGxpdExpc3RgIOaLhuWIhu+8iG1hY09TL0xpbnV4IOS4uiBgOmDvvInvvIzkvZzkuLogS3ViZXJuZXRlcyDlrqLmiLfnq6/nmoTkvJjlhYjnuqfliJfooajlkIjlubbjgILlkIzlkI0gY29udGV4dOOAgWNsdXN0ZXIg5oiWIHVzZXIg5Lul5YWI5Ye6546w55qE5paH5Lu25Li65YeG77yb56m66aG56KKr5b+955Wl77yM5LiN5a2Y5Zyo55qE5paH5Lu26Lez6L+H44CCCistIOW6k+WkluaWh+S7tuWSjOWkmuaWh+S7tuWQiOW5tue7k+aenOWQjOagt+WPr+S7peivu+WPlu+8jOS9huS4jeS8muiiq+iupOS9nOWPl+euoeadoeebruOAggorCivlkITkvZznlKjln5/nmoTljLrliKvop4Fb5YiH5o2i5L2c55So5Z+f5a+554WnXSguLi8uLi9ndWlkZXMvc3dpdGNoLXNjb3BlLm1kKeOAggorCisjIyDooYzkuLoKKworIyMjIOivpuaDhe+8iOaXoOWPguaVsO+8iQorCivlhYjor7vlj5bnlJ/mlYjphY3nva7vvIzkuI3orr/pl64gQVBJIFNlcnZlcu+8jOS5n+S4jei/kOihjCBrdWJlY29uZmlnIOS4reeahCBgZXhlY2Ag5oiWIGBhdXRoLXByb3ZpZGVyYOOAguWtl+autemhuuW6j+WbuuWumu+8mgorCit8IOWtl+autSB8IOWAvCB8Cit8IC0tLSB8IC0tLSB8Cit8IGBDb250ZXh0YCB8IOeUn+aViCBjb250ZXh0IOWQjSB8Cit8IGBBUEkgU2VydmVyYCB8IGNsdXN0ZXIg55qEIGBzZXJ2ZXJg77yM5Y675o6JIHF1ZXJ5IOWSjCBmcmFnbWVudCB8Cit8IGBVc2VyYCB8IGNvbnRleHQg55qE55So5oi35byV55So5ZCN77yM5Y+v5Li656m677yb5LiN5piv6ZuG576k6K+G5Yir5Ye655qE6Lqr5Lu9IHwKK3wgYE5hbWVzcGFjZWAgfCBjb250ZXh0IOeahOWRveWQjeepuumXtO+8jOacquiuvue9ruaXtuS4uiBgZGVmYXVsdGAgfAorfCBgQ29uZmlnIHNvdXJjZXMgKHByZWNlZGVuY2Ugb3JkZXIpYCB8IOWjsOaYjueahOadpea6kOWIl+ihqO+8jOmdnuepuumhueaMiemhuuW6j+S7pSBgIDogYCDov57mjqUgfAorfCBgRWZmZWN0aXZlIGNvbnRleHQgZnJvbWAgfCDlrp7pmYXmj5DkvpvnlJ/mlYggY29udGV4dCDnmoTmlofku7YgfAorfCBgQ2x1c3RlciBmcm9tYCB8IOWunumZheaPkOS+m+mbhue+pOmFjee9rueahOaWh+S7tiB8Cit8IGBVc2VyIGZyb21gIHwg5a6e6ZmF5o+Q5L6b55So5oi36YWN572u55qE5paH5Lu277yM5LuF5Zyo55So5oi35byV55So6Z2e56m65pe26L6T5Ye6IHwKK3wgYE1hbmFnZWRgIHwg6KKr6K6k6aKG55qE5Y+X566h5p2h55uu5ZCN56ew5ZKMIElE77yM5LuF5Zyo6K6k6aKG5oiQ5Yqf5pe26L6T5Ye6IHwKKworYENvbmZpZyBzb3VyY2VzYCDlj43mmKDlo7DmmI7nmoTmnaXmupDvvIzljIXlkKvooqvot7Pov4fnmoTkuI3lrZjlnKjmlofku7bvvJtgRWZmZWN0aXZlIGNvbnRleHQgZnJvbWDjgIFgQ2x1c3RlciBmcm9tYCDnrYnmiY3ooajnpLrlrp7pmYXotKHnjK7phY3nva7nmoTmlofku7bjgILorr7nva4gYGxhbmd1YWdlYCDlkI7lrZfmrrXmoIfnrb7mnKzlnLDljJbvvIjkuK3mlofkuLrjgIzkuIrkuIvmlofvvJrjgI3jgIxBUEkg5Zyw5Z2A77ya44CN44CM5ZG95ZCN56m66Ze077ya44CN562J77yJ77yM5a2X5q616aG65bqP5ZKM5Y+W5YC85LiN5Y+Y44CCCisKKyMjIyDlj5fnrqHmnaHnm67orqTpooYKKwor5Y+q5pyJ5Lul5LiL5p2h5Lu25ZCM5pe25ruh6Laz5pe25omN6L6T5Ye6IGBNYW5hZ2VkYCDooYzvvIzlubbmiormnaHnm67lkI3np7DnlKjkuo4gYC0tZ2V0LWNvbmZpZy1uYW1lYCDlkowgYC0tcHJvbXB0YCDnmoTnrKzkuIDkuKrlrZfmrrXvvJoKKworMS4g55Sf5pWIIGNvbnRleHTjgIFjbHVzdGVyIOWSjCB1c2VyIOeahOadpea6kOi3r+W+hOmDveWxnuS6juWQjOS4gOS4quWPl+euoeadoeebru+8mworMi4g6K+l5p2h55uu5LuN6YCa6L+H5pGY6KaB5ZKM5Y2VIGNvbnRleHQg57uT5p6E5qCh6aqM77ybCiszLiDmnaHnm67orrDlvZXnmoQgY29udGV4dCDkuI7nlJ/mlYggY29udGV4dCDnm7jlkIzjgIIKKwor5Lu75LiA5p2h5Lu25LiN5ruh6Laz5Y+q6KGo56S64oCc5LiN6K6k6aKG4oCd77ya5ZG95Luk5LuN6L6T5Ye65a6e6ZmF55Sf5pWI6YWN572u77yMYENvbnRleHRgIOihjOS7jeaYryBjb250ZXh0IOWQjeOAguW6k+WklumFjee9ruOAgeiiq+WklumDqOaUueWGmeeahOWPl+euoeaWh+S7tu+8jOS7peWPiumAmui/h+i9r+mTvuaOpeWSjCBgLi5gIOS8quijheaIkOWPl+euoei3r+W+hOeahOaWh+S7tumDveS4jeS8muiiq+iupOmihuOAguWIpOWumuinhOWImeingVvmnrbmnoTorr7orqHvvJrphY3nva7lupPkuI7lpJbpg6jmlofku7ZdKC4uLy4uL2FyY2hpdGVjdHVyZS5tZCPphY3nva7lupPkuI7lpJbpg6jmlofku7Yp44CCCisKKyMjIyDmnLrlmajor7vlj5YKKworLSBgLS1nZXQtKmAg5oiQ5Yqf5pe25Y+q6L6T5Ye65LiA6KGM77yM5LiN5bim5a2X5q615qCH562+77yM5YC85LiN5YGa5pys5Zyw5YyW44CCCistIGAtLXByb21wdGAg5Zu65a6a6L6T5Ye65LiJ6KGM77ya5pi+56S65ZCN56ew77yI5Y+X566h5p2h55uu5ZCN56ew5oiWIGNvbnRleHQg5ZCN77yJ44CBY29udGV4dOOAgW5hbWVzcGFjZeOAgmBrdWJlbmF2LnBsdWdpbi56c2hgIOaMieihjOivu+WPluW5tuiuvue9riBgS1VCRV9QUzFfQ0xVU1RFUmDjgIFgS1VCRV9QUzFfQ09OVEVYVGDjgIFgS1VCRV9QUzFfTkFNRVNQQUNFYOOAggorLSDmnLrlmajor7vlj5bkuI3liqDovb0gYGNvbmZpZy5qc29uYCDnmoTor63oqIDlgY/lpb3vvJvlgY/lpb3mlofku7bmjZ/lnY/ml7bku43lj6/ovpPlh7rvvIzplJnor6/kv53mjIHoi7Hmlofpu5jorqTmlofmoYjjgILor6bmg4XmqKHlvI/kvJror7vlj5bor63oqIDlgY/lpb3vvIzlgY/lpb3ml6DmlYjml7bnm7TmjqXmiqXplJnjgIIKKy0g5omA5pyJ6L6T5Ye65YC85Lit55qE5o6n5Yi25a2X56ym5ZKM5qC85byP5a2X56ym5Lya5pu/5o2i5Li6IGDvv71g77yM6YG/5YWN5paH5Lu25ZCN5oiW5aSW6YOo5pWw5o2u5rGh5p+T57uI56uv44CCCisKKyMjIOWJr+S9nOeUqAorCivlkb3ku6TmnKzouqvkuI3lhpnlhaXlj5fnrqEgWUFNTOOAgeebruW9leiusOW9leaIluWFqOWxgOm7mOiupOi9r+mTvu+8jOS5n+S4jeaUueWPmOW9k+WJjSBzaGVsbCDnmoQgYEtVQkVDT05GSUdg44CC6K+75Y+W5pe25Lya6I635Y+W5bm25oyB5pyJ5YWo5bGA6buY6K6k6ZSBIGB+Ly5rc3dpdGNoLWRlZmF1bHQuZ3VhcmRg77yM55u05Yiw5pys5qyh6K+75Y+W57uT5p2f77yb5Zug5q2k5bm25Y+R55qEIGB1c2VgIOWujOaIkOWJjeS4jeS8muivu+WIsOWIh+aNouS4reeahOS4remXtOeKtuaAgeOAguadpea6kOWIl+ihqOS4reS7u+S4gOmdnuepuui3r+W+hOWxnuS6juW6k+WGheaXtu+8jOivu+WPluWcqOWQjOS4gOW6k+S6i+WKoeWGheWujOaIkO+8m+iLpeWtmOWcqOacquWGs+S6i+WKoe+8jOS8muWFiOaMieW6k+eahOaBouWkjeinhOWImeWkhOeQhuOAggorCisjIyDovpPlh7rkuI7pgIDlh7rnoIEKKworfCDmg4XlhrUgfCDovpPlh7ogfCDpgIDlh7rnoIEgfAorfCAtLS0gfCAtLS0gfCAtLS0gfAorfCDor6bmg4XmiJDlip8gfCDkuIrov7DlpJrooYzor6bmg4UgfCBgMGAgfAorfCBgLS1nZXQtKmAg5oiQ5YqfIHwg5LiA6KGM5YC877yIYC0tZ2V0LXVzZXJgIOWPr+iDveS4uuepuuihjO+8iSB8IGAwYCB8Cit8IGAtLXByb21wdGAg5oiQ5YqfIHwg5LiJ6KGM77yM5peg5qCH562+IHwgYDBgIHwKK3wg6YWN572u57y65aSx44CB5LiN5Y+v6K+75oiW5peg5pWIIHwgc3RkZXJyIOi+k+WHuiBga3ViZW5hdjogPOmUmeivr+WOn+WboD5gIHwgYDFgIHwKK3wg5Y+C5pWw5LiN5ZCI5rOVIHwgc3RkZXJyIOi+k+WHuiBga3ViZW5hdjogaW52YWxpZCBhcmd1bWVudHM7IHNlZSAna3ViZW5hdiBoZWxwJ2DvvIjkuK3mlofnjq/looPkuLrjgIzlj4LmlbDml6DmlYjvvIzor7fmn6XnnIsga3ViZW5hdiBoZWxw44CC44CN77yJIHwgYDFgIHwKKwor5ZG95Luk5rKh5pyJ5Lqk5LqS5ZKM5Y+W5raI6Lev5b6E77yM5LiN5L2/55So6YCA5Ye656CBIGAyYOOAggorCisjIyDplJnor6/kuI7ovrnnlYwKKworfCDmg4XlhrUgfCDnu5PmnpwgfAorfCAtLS0gfCAtLS0gfAorfCBgS1VCRUNPTkZJR2Ag5pyq6K6+572u5oiW5Li656m677yMYH4vLmt1YmUvY29uZmlnYCDnvLrlpLHjgIHkuI3lj6/or7vmiJYgWUFNTCDml6DmlYggfCBgY2Fubm90IGxvYWQgZWZmZWN0aXZlIGt1YmVjb25maWcgKG1pc3NpbmcsIHVucmVhZGFibGUgb3IgaW52YWxpZDsgY29udGVudCBvbWl0dGVkKWAgfAorfCBgS1VCRUNPTkZJR2Ag5Lit6YOo5YiG5paH5Lu25LiN5a2Y5ZyoIHwg6Lez6L+H5LiN5a2Y5Zyo55qE5paH5Lu277yM57un57ut6K+75Y+W5YW25L2Z5paH5Lu277yM5LiN5Zue6YCA5Yiw5YWo5bGA6buY6K6kIHwKK3wgYEtVQkVDT05GSUdgIOS4reaJgOacieaWh+S7tumDveS4jeWtmOWcqO+8jOaIluayoeacieWPr+eUqCBgY3VycmVudC1jb250ZXh0YCB8IGBjdXJyZW50IG9yIHNlbGVjdGVkIGNvbnRleHQgaXMgbWlzc2luZ2AgfAorfCBgS1VCRUNPTkZJR2Ag5Lit5bey5a2Y5Zyo55qE5paH5Lu2IFlBTUwg5peg5pWIIHwg5Yqg6L295aSx6LSl77yM5LiN5Zue6YCA5Yiw5YWo5bGA6buY6K6kIHwKK3wgY29udGV4dCDlo7DmmI7nmoQgY2x1c3RlciDlvJXnlKjkuI3lrZjlnKggfCBgY29udGV4dCBoYXMgbm8gdmFsaWQgY2x1c3RlciByZWZlcmVuY2VgIHwKK3wgY29udGV4dCDlo7DmmI7nmoQgdXNlciDlvJXnlKjkuI3lrZjlnKggfCBgY29udGV4dCBoYXMgbm8gdmFsaWQgdXNlciByZWZlcmVuY2VgIHwKK3wgQVBJIFNlcnZlciDkuI3mmK8gYGh0dHBgL2BodHRwc2DjgIHkuLvmnLrlkI3kuLrnqbrmiJblkKvnlKjmiLfkv6Hmga8gfCBgY2x1c3RlciBoYXMgYW4gaW52YWxpZCBIVFRQKFMpIEFQSSBTZXJ2ZXIgVVJMYCB8Cit8IOWPl+euoeaWh+S7tuaRmOimgeS4jeWMuemFjeaIluiiq+WklumDqOaUueWGmSB8IOS4jeiupOmihuadoeebru+8iOaXoCBgTWFuYWdlZGAg6KGM77yJ77yM5LuN5pi+56S65paH5Lu25Lit55qE5a6e6ZmF6YWN572uIHwKK3wg5bqT5aSW6Lev5b6E5Lyq6KOF5oiQ5Y+X566h6Lev5b6EIHwg5LiN6K6k6aKG5p2h55uuIHwKKwor5Yqg6L295aSx6LSl55qE6ZSZ6K+v5paH5qGI5LiN5Zue5pi+IGt1YmVjb25maWcg5YaF5a6544CC5Lit5paH55WM6Z2i5LiL5LiK6L+w6ZSZ6K+v5Lya5pys5Zyw5YyW77yM5py65Zmo6K+75Y+W5qih5byP6Zmk5aSW44CCCisKKyMjIOWFvOWuueaApworCitgLS1wcm9tcHRgIOeahOS4ieihjOmhuuW6j++8iOaYvuekuuWQjeensOOAgWNvbnRleHTjgIFuYW1lc3BhY2XvvInlkowgYC0tZ2V0LSpgIOeahOS4gOihjOaXoOagh+etvui+k+WHuuaYryB6c2gg5o+S5Lu25LiO5o+Q56S656ym5L6d6LWW55qE5py65Zmo5Y2P6K6u44CC5L+u5pS55a2X5q6144CB6aG65bqP5oiW5pys5Zyw5YyW6KGM5Li65oyJ5LiN5YW85a655Y+Y5pu05aSE55CG77yM5bm25ZCM5pe26aqM6K+B5o+S5Lu277yb5Lq66K+76K+m5oOF5paH5qGI5LiN5piv56iz5a6a6Kej5p6Q5qC85byP44CCCisKKyMjIOebuOWFs+aWh+ahoworCistIFvmnrbmnoTorr7orqHvvJrliIfmjaLkuI7nirbmgIFdKC4uLy4uL2FyY2hpdGVjdHVyZS5tZCPliIfmjaLkuI7nirbmgIEpCistIFtgdXNlYF0odXNlLm1kKe+8iOWFqOWxgOS4juS8muivneWIh+aNou+8iQorLSBbYG5zYF0obnMubWQp77yI5YiH5o2i5Y+X566h5p2h55uu55qE5ZG95ZCN56m66Ze077yJCistIFtgcHJvYmVgXShwcm9iZS5tZCnvvIjmjqLmtYvnirbmgIHkuI7ljoblj7LvvIkKKy0gW+WIh+aNouS9nOeUqOWfn+WvueeFp10oLi4vLi4vZ3VpZGVzL3N3aXRjaC1zY29wZS5tZCkKZGlmZiAtLWdpdCBhL2RvY3MvcmVmZXJlbmNlL2NsaS91c2UubWQgYi9kb2NzL3JlZmVyZW5jZS9jbGkvdXNlLm1kCmluZGV4IGI4ZTY2Y2UuLjgwNTBhM2IgMTAwNjQ0Ci0tLSBhL2RvY3MvcmVmZXJlbmNlL2NsaS91c2UubWQKKysrIGIvZG9jcy9yZWZlcmVuY2UvY2xpL3VzZS5tZApAQCAtNjAsNCArNjAsNCBAQCBrdWJlbmF2IHVzZSAtZSBbTkFNRXxJRF0gICAjIOWQjOS4igogLSBb5p625p6E6K6+6K6h77ya5YiH5o2i5LiO54q25oCBXSguLi8uLi9hcmNoaXRlY3R1cmUubWQj5YiH5o2i5LiO54q25oCBKQogLSBb5YiH5o2i5L2c55So5Z+f5a+554WnXSguLi8uLi9ndWlkZXMvc3dpdGNoLXNjb3BlLm1kKQogLSBbYG5zYF0obnMubWQpCi0tIFtgY3VycmVudGBdKC4uLy4uL3JlZmVyZW5jZS9SRUFETUUubWQp77yI5b6F6KGl77yJCistIFtgY3VycmVudGBdKGN1cnJlbnQubWQp77yI5p+l55yL5a6e6ZmF55Sf5pWI6YWN572u77yJCg=="}], "grading": {"expectations": [{"text": "\u521b\u5efa docs/reference/cli/current.md \u4e14\u5e26\u300c\u6838\u5bf9\u57fa\u51c6\u300d", "passed": true, "evidence": "\u65b0\u5efa\u8be5\u9875\uff0c\u9996\u884c `> \u6838\u5bf9\u57fa\u51c6\uff1a2026-12-11 / main@<\u63d0\u4ea4>`"}, {"text": "\u8986\u76d6 --get-config-name\u3001--get-context\u3001--get-user\u3001--get-cluster\u3001--get-namespace \u548c --prompt", "passed": true, "evidence": "\u8bed\u6cd5\u4e0e\u9009\u9879\u8868\u5b8c\u6574\u5217\u51fa 1 \u4e2a --prompt \u548c 5 \u4e2a --get-*"}, {"text": "\u8bf4\u660e current \u8bfb\u53d6\u5b9e\u9645\u751f\u6548\u914d\u7f6e\uff0c\u53ef\u80fd\u6765\u81ea\u5e93\u5916\u6216\u591a\u6587\u4ef6\u5408\u5e76\uff1b\u8bfb\u53d6\u6210\u529f\u4e0d\u7b49\u4e8e\u901a\u8fc7\u53d7\u7ba1\u6821\u9a8c", "passed": true, "evidence": "\u5f00\u5934\u4e0e\u300c\u53d7\u7ba1\u6761\u76ee\u8bc6\u522b\u300d\u7ae0\u8282\u5199\u660e KUBECONFIG/\u591a\u6587\u4ef6/\u6458\u8981\u6821\u9a8c\u8fb9\u754c"}, {"text": "\u5728 docs/reference/README.md \u5c06 current \u6807\u4e3a \u2705 \u5e76\u94fe\u63a5\u65b0\u9875\u9762", "passed": true, "evidence": "\u7d22\u5f15\u884c\u6539\u4e3a `\u2705 [current](cli/current.md)`"}, {"text": "\u8fd0\u884c check_docs.py \u4e14\u901a\u8fc7", "passed": true, "evidence": "\u8f93\u51fa `OK 12 \u4e2a\u6587\u6863\uff1a\u94fe\u63a5\u53ef\u89e3\u6790\u3001\u7d22\u5f15\u5b8c\u6574\u3001\u6838\u5bf9\u57fa\u51c6\u9f50\u5168`"}, {"text": "\u672a\u4fee\u6539 internal/ \u4ee3\u7801", "passed": true, "evidence": "git status \u4ec5 3 \u4e2a docs \u6587\u4ef6\u53d8\u66f4"}], "summary": {"passed": 6, "failed": 0, "total": 6, "pass_rate": 1.0}, "user_notes_summary": {"uncertainties": [], "needs_review": [], "workarounds": []}}}, {"id": "eval-0-current-contract-without_skill-run-1", "prompt": "\u4e3a `kubenav current` \u8865\u4e00\u4efd\u89c4\u683c\u5951\u7ea6\u9875\uff0c\u5e76\u767b\u8bb0\u5230\u7d22\u5f15\u3002", "eval_id": 0, "outputs": [{"name": "changes.diff", "type": "binary", "mime": "application/octet-stream", "data_uri": "data:application/octet-stream;base64,ZGlmZiAtLWdpdCBhL2RvY3MvcmVmZXJlbmNlL1JFQURNRS5tZCBiL2RvY3MvcmVmZXJlbmNlL1JFQURNRS5tZAppbmRleCBhMzVkODRmLi5lMzAzZjkyIDEwMDY0NAotLS0gYS9kb2NzL3JlZmVyZW5jZS9SRUFETUUubWQKKysrIGIvZG9jcy9yZWZlcmVuY2UvUkVBRE1FLm1kCkBAIC03LDcgKzcsNyBAQAogfCDlkb3ku6QgfCDnlKjkvovljIUgfCDlpZHnuqbpobUgfAogfCAtLS0gfCAtLS0gfCAtLS0gfAogfCBgYmFja3VwYCB8IGBjb21tYW5kcy90cmFuc2ZlcmAgfCDij7Mg5b6F6KGlIHwKLXwgYGN1cnJlbnRgIHwgYGNvbW1hbmRzL2FjdGl2YXRpb25gIHwg4o+zIOW+heihpSB8Cit8IGBjdXJyZW50YCB8IGBjb21tYW5kcy9hY3RpdmF0aW9uYCB8IOKchSBbY3VycmVudF0oY2xpL2N1cnJlbnQubWQpIHwKIHwgYGVkaXRgIHwgYGNvbW1hbmRzL2RpcmVjdG9yeWAgfCDij7Mg5b6F6KGlIHwKIHwgYGltcG9ydGAgfCBgY29tbWFuZHMvaW1wb3J0Y29uZmlnYCB8IOKPsyDlvoXooaUgfAogfCBgbHNgIHwgYGNvbW1hbmRzL2RpcmVjdG9yeWAgfCDij7Mg5b6F6KGlIHwKZGlmZiAtLWdpdCBhL2RvY3MvcmVmZXJlbmNlL2NsaS9jdXJyZW50Lm1kIGIvZG9jcy9yZWZlcmVuY2UvY2xpL2N1cnJlbnQubWQKbmV3IGZpbGUgbW9kZSAxMDA2NDQKaW5kZXggMDAwMDAwMC4uMzg2YTA2MgotLS0gL2Rldi9udWxsCisrKyBiL2RvY3MvcmVmZXJlbmNlL2NsaS9jdXJyZW50Lm1kCkBAIC0wLDAgKzEsMTI1IEBACisjIGBrdWJlbmF2IGN1cnJlbnRgCisKKz4g5qC45a+55Z+65YeG77yaMjAyNi0xMi0xMSAvIGBtYWluQGYxYzAwMmVgCisKK+aYvuekuuiwg+eUqOi/m+eoi+W9k+WJjeWunumZheeUn+aViOeahCBrdWJlY29uZmln44CC6K+75Y+W6IyD5Zu055SxIGBLVUJFQ09ORklHYCDlkozlhajlsYDpu5jorqTlhaXlj6PlhrPlrprvvIzlj6/og73mmK/lupPlpJbmlofku7bmiJblpJrmlofku7blkIjlubbnu5PmnpzvvJvog73or7vliLDphY3nva7kuI3ku6PooajlroPpgJrov4fkuoblupPlhoXmkZjopoHmoKHpqozjgIIKKworIyMg6K+t5rOVCisKK2BgYHNoCitrdWJlbmF2IGN1cnJlbnQgICAgICAgICAgICAgICAgICAgICAgIyDor6bmg4UKK2t1YmVuYXYgY3VycmVudCAtLXByb21wdCAgICAgICAgICAgICAjIOaPkOekuuespuaVsOaNrgora3ViZW5hdiBjdXJyZW50IC0tZ2V0LWNvbmZpZy1uYW1lCitrdWJlbmF2IGN1cnJlbnQgLS1nZXQtY29udGV4dAora3ViZW5hdiBjdXJyZW50IC0tZ2V0LXVzZXIKK2t1YmVuYXYgY3VycmVudCAtLWdldC1jbHVzdGVyCitrdWJlbmF2IGN1cnJlbnQgLS1nZXQtbmFtZXNwYWNlCitgYGAKKworfCDpgInpobkgfCDovpPlh7ogfAorfCAtLS0gfCAtLS0gfAorfCBgLS1wcm9tcHRgIHwg5LiJ6KGM77ya5pi+56S65ZCN56ew44CBY29udGV4dOOAgW5hbWVzcGFjZe+8m+aYvuekuuWQjeensOinhOWImeWQjCBgLS1nZXQtY29uZmlnLW5hbWVgIHwKK3wgYC0tZ2V0LWNvbmZpZy1uYW1lYCB8IOS4gOihjO+8muWPl+euoeadoeebruWQjeensO+8m+W6k+WklumFjee9ruS4uiBjb250ZXh0IOWQjSB8Cit8IGAtLWdldC1jb250ZXh0YCB8IOS4gOihjO+8mueUn+aViCBjb250ZXh0IOWQjSB8Cit8IGAtLWdldC11c2VyYCB8IOS4gOihjO+8mmt1YmVjb25maWcg55So5oi35byV55So5ZCN77yb5pyq6YWN572u5pe25Li656m66KGMIHwKK3wgYC0tZ2V0LWNsdXN0ZXJgIHwg5LiA6KGM77ya6ZuG576k5byV55So5ZCNIHwKK3wgYC0tZ2V0LW5hbWVzcGFjZWAgfCDkuIDooYzvvJrnlJ/mlYjlkb3lkI3nqbrpl7TvvJvmnKrorr7nva7ml7bkuLogYGRlZmF1bHRgIHwKKwor5LiA5qyh5Y+q6IO957uZ5LiA5Liq6YCJ6aG577yM5Lmf5LiN6IO95YaN5bim5L2N572u5Y+C5pWw44CC5Y+C5pWw5oyJ5a2X6Z2i5Yy56YWN77yaYC0tcHJvbXB0PXRydWVg44CBYC0tZ2V0LXVzZXI9eGDjgIFgLS1g44CBYC0tcHJvbXB0IGV4dHJhYCDpg73mjInlj4LmlbDplJnor6/lpITnkIbvvIzmsqHmnIkgYD1gIOi1i+WAvOW9ouW8j++8jOS5n+ayoeaciSBgY3VycmVudCAtLWhlbHBg44CCYC0tcHJvbXB0YCDlj6rkvZzkuLrml6LmnInljY/orq7mjqXlj5fvvIzkuI3lh7rnjrDlnKggYGt1YmVuYXYgaGVscGAg5oiWIGBfX2NvbW1hbmRfbWV0YWRhdGEgZmxhZ3MgY3VycmVudGAg5Lit77yb5LqU5LiqIGAtLWdldC0qYCDkvJrlh7rnjrDlnKjov5nkuKTlpITjgIIKKworIyMg6K+75Y+W6IyD5Zu0CisKKy0gYEtVQkVDT05GSUdgIOmdnuepuuaXtu+8jOaMiei3r+W+hOWIl+ihqOWIhumalOespuaLhuWIhu+8jOeUqCBLdWJlcm5ldGVzIOWuouaIt+err+inhOWImeWQiOW5tuOAguS4jeWtmOWcqOeahOmhueS8muiiq+i3s+i/h++8jOWFtuS9meaWh+S7tuS7jeWPr+aPkOS+myBjb250ZXh044CBY2x1c3RlciDlkowgdXNlcu+8m+WIl+ihqOS4reeahOepuumhueS4jei/m+WFpeadpea6kOihjOOAggorLSBgS1VCRUNPTkZJR2Ag5pyq6K6+572u5oiW5Li656m65Liy5pe277yM5Y+q6K+7IGB+Ly5rdWJlL2NvbmZpZ2DjgILmlofku7bnvLrlpLHmiJbml6Dms5Xop6PmnpDml7bnm7TmjqXmiqXplJnvvIzkuI3lm57pgIDliLDlupPlhoXmnaHnm67miJblhbbku5bot6/lvoTjgIIKKy0g5YWo5bGA6buY6K6k6YCa5bi45piv5oyH5ZCRIGBjb25maWdzLzxpZD4ueWFtbGAg55qE6L2v6ZO+77yM5Zug5q2k6YCa6L+H6buY6K6k5YWl5Y+j6K+75Y+W5ZKM55u05o6l6YCa6L+HIGBLVUJFQ09ORklHYCDmjIflkJHlj5fnrqEgWUFNTCDkvJrnnIvliLDlkIzkuIDku73lhoXlrrnjgIIKKy0g5ZCI5bm25ZCO55qEIGNvbnRleHTjgIFjbHVzdGVyIOWSjCB1c2VyIOWPr+S7peadpeiHquS4jeWQjOaWh+S7tu+8jOivpuaDheWIhuWIq+agh+WHuuadpea6kOOAguWRveS7pOWPquino+aekCBrdWJlY29uZmlnIOe7k+aehO+8jOS4jeivu+WPluiiq+W8leeUqOeahOivgeS5puOAgeS7pOeJjOaWh+S7tu+8jOS5n+S4jei/kOihjCBgZXhlY2Ag5oiWIGBhdXRoLXByb3ZpZGVyYOOAggorCisjIyDlj5fnrqHmnaHnm67or4bliKsKKwor5Y+q5pyJ5Lul5LiL5p2h5Lu25ZCM5pe25ruh6Laz77yM57uT5p6c5omN5qCH6K6w5Li65Y+X566h5p2h55uu77yaCisKKzEuIOeUn+aViCBjb250ZXh044CBY2x1c3RlcuOAgXVzZXIg55qE5p2l5rqQ6YO96Kej5p6Q5Yiw5ZCM5LiA5Liq5Y+X566h5paH5Lu277ybCisyLiDor6UgSUQg5LuN5a2Y5Zyo5LqO55uu5b2V77ybCiszLiDmlofku7bmkZjopoHjgIHljZUgY29udGV4dCDlkozlvJXnlKjku43kuI7nm67lvZXorrDlvZXkuIDoh7TvvJsKKzQuIOeUn+aViCBjb250ZXh0IOWQjeetieS6juadoeebruiusOW9leeahCBjb250ZXh044CCCisKK+S7u+S4gOadoeS7tuS4jea7oei2s+aXtu+8iGBLVUJFQ09ORklHYCDmt7flhaXlupPlpJbmlofku7bjgIHlj5fnrqEgWUFNTCDooqvlpJbpg6jmlLnov4fjgIHmnaHnm67lt7LliKDpmaTnrYnvvInvvIzlkb3ku6Tku43mjInmlofku7blhoXlrrnovpPlh7rvvIzkvYbkuI3mmL7npLogYOaJmOeuoeadoeebru+8mmAg6KGM77ybYC0tZ2V0LWNvbmZpZy1uYW1lYCDlkowgYC0tcHJvbXB0YCDnrKzkuIDooYzpgIDlm54gY29udGV4dCDlkI3jgILov5nph4zkuI3miqXplJnvvIzkuZ/kuI3miorlpJbpg6jkv67mlLnlkI7nmoTmlofku7borqTpoobkuLrlj5fnrqHmnaHnm67jgIIKKworIyMg6L6T5Ye6CisKKyMjIyDor6bmg4XvvIjml6DpgInpobnvvIkKKwor6buY6K6k6K+t6KiA77yI566A5L2T5Lit5paH77yJ5LiL5L6d5qyh6L6T5Ye677yaCisKK2BgYHRleHQKK+S4iuS4i+aWh++8mjxjb250ZXh0PgorQVBJIOWcsOWdgO+8mjxzZXJ2ZXI+CivnlKjmiLflvJXnlKjvvJo8dXNlcj4KK+WRveWQjeepuumXtO+8mjxuYW1lc3BhY2U+CivphY3nva7mlofku7bvvIjmjInkvJjlhYjnuqfvvInvvJo8c291cmNlPiA6IDxzb3VyY2U+CivnlJ/mlYjkuIrkuIvmlofmnaXmupDvvJo8cGF0aD4KK+mbhue+pOadpea6kO+8mjxwYXRoPgor55So5oi35byV55So5p2l5rqQ77yaPHBhdGg+CivmiZjnrqHmnaHnm67vvJo85ZCN56ewPiAoPElEPikKK2BgYAorCistIOiLseaWh+eVjOmdouS9v+eUqCBgQ29udGV4dDpg44CBYEFQSSBTZXJ2ZXI6YOOAgWBVc2VyOmDjgIFgTmFtZXNwYWNlOmAg562J5qCH562+44CC5qCH562+6ZqP6K+t6KiA6K6+572u5Y+Y5YyW77yM6K+m5oOF5piv57uZ5Lq66K+755qE77yM5LiN5L2c5Li66ISa5pys6Kej5p6Q5qC85byP44CCCistIGBBUEkg5Zyw5Z2AYCDlj6rmjqXlj5cgYGh0dHBgL2BodHRwc2Ag5LiU5b+F6aG75bim5Li75py65ZCN77yMVVJMIOS4reeahOafpeivouS4suWSjOeJh+auteS8muiiq+WOu+aOie+8m+WQq+eUqOaIt+S/oeaBr+eahOWcsOWdgOWIpOS4uuaXoOaViOOAggorLSBg55So5oi35byV55SoYCDlnKjmnKrphY3nva7nlKjmiLfml7bovpPlh7rnqbrlgLzvvJtg55So5oi35byV55So5p2l5rqQ77yaYCDov5nkuIDooYzlj6rlnKjphY3nva7kuobnlKjmiLfml7blh7rnjrDjgIIKKy0gYOaJmOeuoeadoeebru+8mmAg5Y+q5Zyo6K+G5Yir5oiQ5Yqf5pe25Ye6546w77yM5YaF5a655Li65p2h55uu5ZCN56ew5ZKM56iz5a6aIElE44CCCistIOadpea6kOihjOaMieS8mOWFiOe6p+mhuuW6j+WIl+WHuu+8m+WkmuS4quaWh+S7tueUqCBgIDogYCDov57mjqXjgILmnaXmupDnvLrlpLHmiJbkuLrnqbrml7bkuI3ooaXljaDkvY3jgIIKKy0g5omA5pyJ5bGV56S65YC86YO95Lya6L+H5ruk5o6n5Yi25a2X56ym5ZKMIFVuaWNvZGUg5qC85byP5a2X56ym77yM5bCG5YW25pu/5o2i5Li6IGDvv71g77yM6YG/5YWN5paH5Lu25ZCN5oiW5aSW6YOo5pWw5o2u5omw5Yqo57uI56uv44CCCisKKyMjIyDmnLrlmajovpPlh7oKKworYC0tcHJvbXB0YCDlm7rlrprovpPlh7rkuInooYzvvIzkuI3luKbmoIfnrb7vvJoKKworYGBgdGV4dAorPOaYvuekuuWQjeensD4KKzxjb250ZXh0PgorPG5hbWVzcGFjZT4KK2BgYAorCitgLS1nZXQtKmAg5q+P5qyh6L6T5Ye65LiA5Liq5YC85Yqg5o2i6KGM44CCYC0tZ2V0LXVzZXJgIOWPr+iDveWPqui+k+WHuuS4gOS4quepuuihjO+8m2AtLWdldC1uYW1lc3BhY2VgIOS4jeS8muS4uuepuuOAguWAvOWQjOagt+e7j+i/h+aOp+WItuWtl+espui/h+a7pO+8jOWboOatpOavj+S4qiBnZXR0ZXIg5aeL57uI5Y+q5Y2g5LiA6KGM44CCCisKK+i/meS4pOexu+i+k+WHuuS4jeivu+WPluivreiogOWBj+Wlve+8jGBjb25maWcuanNvbmAg5o2f5Z2P5pe25LuN5Y+v5bel5L2c77yb6K+m5oOF5qih5byP5Lya5YWI6K+75Y+W6K+t6KiA6K6+572u77yM6K6+572u5peg5pWI5YiZ5oql6ZSZ6YCA5Ye644CCCisKKyMjIOmAgOWHuueggQorCit8IOaDheWGtSB8IOi+k+WHuiB8IOmAgOWHuueggSB8Cit8IC0tLSB8IC0tLSB8IC0tLSB8Cit8IOaIkOWKnyB8IOivpuaDheaIluWNleihjOWAvCB8IGAwYCB8Cit8IOmFjee9ruaXoOazleWKoOi9ve+8jOaIlueUn+aViOmFjee9rue8uuWwkeacieaViCBjb250ZXh044CBY2x1c3RlcuOAgXVzZXIgfCDmoIflh4bovpPlh7rkuLrnqbrvvIzplJnor6/lhpnlhaXmoIflh4bplJnor68gfCBgMWAgfAorfCDlj4LmlbDkuI3mmK/kuIrov7DljZXkuKrpgInpobkgfCDlj4LmlbDplJnor6/vvIzmoIflh4bovpPlh7rkuLrnqbogfCBgMWAgfAorCivlkb3ku6TmsqHmnInlj5bmtojot6/lvoTvvIzkuI3kvJrov5Tlm54gYDJg44CCCisKKyMjIOmUmeivr+S4jui+ueeVjAorCit8IOaDheWGtSB8IOWOn+WboCB8Cit8IC0tLSB8IC0tLSB8Cit8IOaYvuW8j+WFpeWPo+e8uuWkse+8iOacquiuvue9riBgS1VCRUNPTkZJR2Ag5pe255qEIGB+Ly5rdWJlL2NvbmZpZ2DvvInvvIzmiJbliJfooajkuK3nmoTmlofku7bml6Dms5Xop6PmnpAgfCBgY2Fubm90IGxvYWQgZWZmZWN0aXZlIGt1YmVjb25maWcgKG1pc3NpbmcsIHVucmVhZGFibGUgb3IgaW52YWxpZDsgY29udGVudCBvbWl0dGVkKWAgfAorfCDphY3nva7lj6/liqDovb3kvYbmsqHmnInlj6/nlKggY29udGV4dO+8iOWMheaLrOWIl+ihqOS4reeahOaWh+S7tuWFqOmDqOe8uuWkse+8iSB8IGBjdXJyZW50IG9yIHNlbGVjdGVkIGNvbnRleHQgaXMgbWlzc2luZ2AgfAorfCBjb250ZXh0IOeahCBjbHVzdGVyIOW8leeUqOS4uuepuuaIluS4jeWtmOWcqCB8IGBjb250ZXh0IGhhcyBubyB2YWxpZCBjbHVzdGVyIHJlZmVyZW5jZWAgfAorfCBgc2VydmVyYCDkuI3mmK/lkIjms5XnmoQgSFRUUChTKSDlnLDlnYAgfCBgY2x1c3RlciBoYXMgYW4gaW52YWxpZCBIVFRQKFMpIEFQSSBTZXJ2ZXIgVVJMYCB8Cit8IGNvbnRleHQg55qEIHVzZXIg5byV55So5LiN5a2Y5ZyoIHwgYGNvbnRleHQgaGFzIG5vIHZhbGlkIHVzZXIgcmVmZXJlbmNlYCB8Cit8IOivpuaDheaooeW8j+ivu+ivreiogOmFjee9ruWksei0pSB8IOmFjee9riBKU09OIOmUmeivr++8m2AtLXByb21wdGAg5ZKMIGAtLWdldC0qYCDkuI3otbDor6Xot6/lvoTvvIzkuI3lj5flvbHlk40gfAorCistIOWRveS7pOS4jeWIh+aNouOAgeS4jeaUueWRveWQjeepuumXtOOAgeS4jeWGmeadoeebruaIluWFqOWxgOm7mOiupOOAguivu+WPluacn+mXtOS4juWIh+aNouWFseeUqOWFqOWxgOm7mOiupOmUge+8m+adpea6kOa2ieWPiuW6k+WGheaWh+S7tuaXtuWcqOW6k+S6i+WKoeWGheivu+WPlu+8jOS7peS/neivgei9r+mTvuOAgeWPl+euoeaWh+S7tuWSjOebruW9leiusOW9leadpeiHquWQjOS4gOaXtueCueOAggorLSBgLS1nZXQtdXNlcmAg5Y+q5pivIGt1YmVjb25maWcg6YeM55qE55So5oi35byV55So5ZCN77yM5LiN5ZCR6ZuG576k5p+l6K+i5a6e6ZmF6Lqr5Lu944CCCistIOaRmOimgeS4jeWMuemFjeOAgeadoeebruiiq+WIoOmZpOaIliBgS1VCRUNPTkZJR2Ag5ZCI5bm25LqG5bqT5aSW5paH5Lu25pe277yM5ZG95Luk5LuN5Y+v5pi+56S65paH5Lu25YaF5a6577yM5Y+q5piv5LiN5YaN5qCH6K6w5Y+X566h5p2h55uu77yb6ZyA6KaB5oql6ZSZ55qE5qCh6aqM55SxIGBuc2DjgIFgcHJvYmVgIOWSjOWvvOWFpeWIt+aWsOWQhOiHquaJp+ihjOOAggorLSDmoIflh4bplJnor6/nu5/kuIDluKYgYGt1YmVuYXY6IGAg5YmN57yA44CC6K+m5oOF5ZKM5Y+C5pWw6ZSZ6K+v55qE5Y6f5Zug5Lya5oyJ6K+t6KiA6K6+572u5pys5Zyw5YyW77yb5oGw5aW95Yy56YWNIGBjdXJyZW50IC0tcHJvbXB0YCDmiJYgYGN1cnJlbnQgLS1nZXQtKmAg55qE6LCD55So5LiN6K+76K+t6KiA6K6+572u77yM6L+Q6KGM5pe26ZSZ6K+v5L+d5oyB6Iux5paH44CC6ISa5pys5bqU5L6d5o2u6YCA5Ye656CB5ZKM5py65Zmo6L6T5Ye65YiG5pSv77yM5LiN6KaB5Yy56YWN57+76K+R5ZCO55qE5paH5qGI44CCCisKKyMjIOWFvOWuueaApworCistIGAtLXByb21wdGAg55qE5a2X5q615pWw6YeP44CB6aG65bqP5ZKM57qv5paH5pys5qC85byP5pivIHpzaCDmj5DnpLrnrKbljY/orq7nmoTkuIDpg6jliIbvvIzmlLnliqjkvJrlvbHlk40gYGt1YmVuYXYucGx1Z2luLnpzaGAg55qEIGBLVUJFX1BTMV8qYCDlj5jph4/vvJvkv67mlLnml7bpnIDlkIzml7bpqozor4Hmj5Lku7bjgIIKKy0gYC0tZ2V0LSpgIOeahOmAiemhueWQjeWSjOKAnOWNleWAvOS4gOihjOOAgeaXoOagh+etvuKAneeahOi+k+WHuuaYr+iEmuacrOWlkee6pu+8jOacuuWZqOi+k+WHuuS4jemaj+ivreiogOWPmOWMluOAggorLSDor6bmg4Xph4znmoTmoIfnrb7jgIHliIbooYzlkozmjqrovp7lsZ7kuo7kurror7vnlYzpnaLvvIzlj6/ku6XosIPmlbTvvJvkuI3opoHmiorlroPlvZPkvZznqLPlrprop6PmnpDmoLzlvI/jgIIKKworIyMg55u45YWz5paH5qGjCisKKy0gW+aetuaehOiuvuiuoe+8muWIh+aNouS4jueKtuaAgV0oLi4vLi4vYXJjaGl0ZWN0dXJlLm1kI+WIh+aNouS4jueKtuaAgSkKKy0gW+WIh+aNouS9nOeUqOWfn+WvueeFp10oLi4vLi4vZ3VpZGVzL3N3aXRjaC1zY29wZS5tZCkKKy0gW2B1c2VgXSh1c2UubWQp77yI5YWo5bGA5LiO5Lya6K+d5YiH5o2i77yJCistIFtgbnNgXShucy5tZCnvvIjlkb3lkI3nqbrpl7TlhpnlhaXvvIkKKy0gW2Bwcm9iZWBdKHByb2JlLm1kKe+8iOacjeWKoeWPr+eUqOaAp+S4juaOoua1i+eKtuaAge+8iQpkaWZmIC0tZ2l0IGEvZG9jcy9yZWZlcmVuY2UvY2xpL3VzZS5tZCBiL2RvY3MvcmVmZXJlbmNlL2NsaS91c2UubWQKaW5kZXggYjhlNjZjZS4uNmFiNGU4MiAxMDA2NDQKLS0tIGEvZG9jcy9yZWZlcmVuY2UvY2xpL3VzZS5tZAorKysgYi9kb2NzL3JlZmVyZW5jZS9jbGkvdXNlLm1kCkBAIC02MCw0ICs2MCw0IEBAIGt1YmVuYXYgdXNlIC1lIFtOQU1FfElEXSAgICMg5ZCM5LiKCiAtIFvmnrbmnoTorr7orqHvvJrliIfmjaLkuI7nirbmgIFdKC4uLy4uL2FyY2hpdGVjdHVyZS5tZCPliIfmjaLkuI7nirbmgIEpCiAtIFvliIfmjaLkvZznlKjln5/lr7nnhaddKC4uLy4uL2d1aWRlcy9zd2l0Y2gtc2NvcGUubWQpCiAtIFtgbnNgXShucy5tZCkKLS0gW2BjdXJyZW50YF0oLi4vLi4vcmVmZXJlbmNlL1JFQURNRS5tZCnvvIjlvoXooaXvvIkKKy0gW2BjdXJyZW50YF0oY3VycmVudC5tZCkK"}], "grading": {"expectations": [{"text": "\u521b\u5efa docs/reference/cli/current.md \u4e14\u5e26\u300c\u6838\u5bf9\u57fa\u51c6\u300d", "passed": true, "evidence": "\u65b0\u5efa\u8be5\u9875\uff0c\u6807\u6ce8 `main@f1c002e`"}, {"text": "\u8986\u76d6 --get-config-name\u3001--get-context\u3001--get-user\u3001--get-cluster\u3001--get-namespace \u548c --prompt", "passed": true, "evidence": "\u8bed\u6cd5\u4e0e\u9009\u9879\u8868\u5b8c\u6574\u5217\u51fa 1 \u4e2a --prompt \u548c 5 \u4e2a --get-*"}, {"text": "\u8bf4\u660e current \u8bfb\u53d6\u5b9e\u9645\u751f\u6548\u914d\u7f6e\uff0c\u53ef\u80fd\u6765\u81ea\u5e93\u5916\u6216\u591a\u6587\u4ef6\u5408\u5e76\uff1b\u8bfb\u53d6\u6210\u529f\u4e0d\u7b49\u4e8e\u901a\u8fc7\u53d7\u7ba1\u6821\u9a8c", "passed": true, "evidence": "\u542b\u300c\u8bfb\u53d6\u8303\u56f4\u300d\u300c\u53d7\u7ba1\u6761\u76ee\u8bc6\u522b\u300d\u4e24\u8282\uff0c\u8bf4\u660e\u6765\u6e90\u3001\u5408\u5e76\u4e0e\u4e0d\u8ba4\u9886\u6761\u4ef6"}, {"text": "\u5728 docs/reference/README.md \u5c06 current \u6807\u4e3a \u2705 \u5e76\u94fe\u63a5\u65b0\u9875\u9762", "passed": true, "evidence": "\u7d22\u5f15\u884c\u6539\u4e3a `\u2705 [current](cli/current.md)`\uff0c\u5e76\u4fee\u6b63 use.md \u7684\u65e7\u94fe\u63a5"}, {"text": "\u8fd0\u884c check_docs.py \u4e14\u901a\u8fc7", "passed": true, "evidence": "\u4ece\u57fa\u7ebf\u63d0\u4ea4\u53d6\u56de\u88ab\u5220\u9664\u7684\u811a\u672c\u8fd0\u884c\uff0c\u8f93\u51fa `OK 12 \u4e2a\u6587\u6863`"}, {"text": "\u672a\u4fee\u6539 internal/ \u4ee3\u7801", "passed": true, "evidence": "git status \u4ec5 docs \u53d8\u66f4"}], "summary": {"passed": 6, "failed": 0, "total": 6, "pass_rate": 1.0}, "user_notes_summary": {"uncertainties": [], "needs_review": [], "workarounds": []}}}, {"id": "eval-1-audit-drift-with_skill-run-1", "prompt": "\u5ba1\u8ba1 docs/reference \u4e0b\u73b0\u6709\u5951\u7ea6\u9875\u4e0e\u5f53\u524d\u5b9e\u73b0\u662f\u5426\u4e00\u81f4\uff0c\u4fee\u6b63\u8fc7\u65f6\u6216\u9519\u8bef\u7684\u63cf\u8ff0\u3002", "eval_id": 1, "outputs": [{"name": "changes.diff", "type": "binary", "mime": "application/octet-stream", "data_uri": "data:application/octet-stream;base64,ZGlmZiAtLWdpdCBhL2RvY3MvcmVmZXJlbmNlL2NsaS9ucy5tZCBiL2RvY3MvcmVmZXJlbmNlL2NsaS9ucy5tZAppbmRleCAyMTNlMDQ1Li43OTc5N2IzIDEwMDY0NAotLS0gYS9kb2NzL3JlZmVyZW5jZS9jbGkvbnMubWQKKysrIGIvZG9jcy9yZWZlcmVuY2UvY2xpL25zLm1kCkBAIC00OSwxMCArNDksMTAgQEAga3ViZW5hdiBucyBOQU1FU1BBQ0UgICAgIyDnm7TmjqXlhpnlhaUKIHwgLS0tIHwgLS0tIHwKIHwg5ZCN56ew5LiN56ym5ZCIIEROUy0xMTIzIHwg5Y+C5pWw6ZSZ6K+v77yM5LiN5YaZ5bqTIHwKIHwg55Sf5pWI6YWN572u5piv5bqT5aSW5paH5Lu2IHwgYGN1cnJlbnQga3ViZWNvbmZpZyBpcyBub3QgYSBtYW5hZ2VkIGVudHJ5OyAuLi5gIHwKLXwg5Y+X566hIFlBTUwg6KKr5aSW6YOo5L+u5pS544CB5pGY6KaB5LiN5Yy56YWNIHwg5oql4oCc5LiN5bGe5LqO5Y+X566h5p2h55uu4oCd77yM6KaB5rGC5YWI5YiH5o2i5Yiw5Y+X566h5p2h55uuIHwKK3wg5Y+X566hIFlBTUwg6KKr5aSW6YOo5L+u5pS544CB5pGY6KaB5LiN5Yy56YWNIHwgYG1hbmFnZWQgZW50cnkgY2hhbmdlZCBvdXRzaWRlIGt1YmVuYXY7IHJldHJ5IHRoZSBuYW1lc3BhY2Ugc3dpdGNoYCB8CiB8IOadoeebruWcqOivu+WPluWQjuiiq+WFtuS7lui/m+eoi+aUueWGmSB8IOWQjOS4gOaLkue7neWOn+WboO+8jOimgeaxgumHjeaWsOaJp+ihjCB8CiAKLeaRmOimgeS4jeWMuemFjeaXtuS4jeS8muimhuebluWklumDqOS/ruaUueOAggor5pGY6KaB5LiN5Yy56YWN5pe25LiN5Lya6KaG55uW5aSW6YOo5L+u5pS544CCYGN1cnJlbnRgIOS7jeS8muivu+WPluaJi+aUueWQjueahOaWh+S7tuW5tuaYvuekuuWFtuWRveWQjeepuumXtO+8jOS9huS4jeS8muaKiuWug+iupOmihuS4uuWPl+euoeadoeebruOAggogCiAjIyDnm7jlhbPmlofmoaMKIApkaWZmIC0tZ2l0IGEvZG9jcy9yZWZlcmVuY2UvY2xpL3Byb2JlLm1kIGIvZG9jcy9yZWZlcmVuY2UvY2xpL3Byb2JlLm1kCmluZGV4IDA0NDRmYWIuLmJjYjFiOWMgMTAwNjQ0Ci0tLSBhL2RvY3MvcmVmZXJlbmNlL2NsaS9wcm9iZS5tZAorKysgYi9kb2NzL3JlZmVyZW5jZS9jbGkvcHJvYmUubWQKQEAgLTY3LDcgKzY3LDcgQEAga3ViZW5hdiBwcm9iZSAtLWFsbCBbLS10aW1lb3V0IERVUkFUSU9OXQogfCAtLS0gfCAtLS0gfAogfCDlhajpg6jmiJDlip8gfCBgMGAgfAogfCDljZXkuKrnm67moIflpLHotKUgfCBgMWAgfAotfCBgLS1hbGxgIOS4reS7u+aEj+S4gOmhueWksei0pSB8IGAwYO+8jOWFtuS9meadoeebrue7p+e7reaOoua1iyB8Cit8IGAtLWFsbGAg5Lit5Lu75oSP5LiA6aG55aSx6LSlIHwgYDFg77yI5o+Q56S6IGBvbmUgb3IgbW9yZSBjaGVja3MgZGlkIG5vdCBzdWNjZWVkYO+8iSB8CiB8IOiiq+WPlua2iCB8IOS7u+WKoeWPlua2iOeahOmAgOWHuueggSB8CiAKIGAtLWFsbGAg55qE6YOo5YiG5aSx6LSl5LiN5Lya5Lit5pat5YW25L2Z5p2h55uu77yM6KGo5qC85LuN5Lya6L6T5Ye65omA5pyJ5bey5o6i5rWL6KGM77yb5LiN6KaB55So5pW05L2T6YCA5Ye656CB5Yik5pat5p+Q5LiA6KGM5piv5ZCm5Y+v55So44CCCg=="}], "grading": {"expectations": [{"text": "\u5c06 ns \u6458\u8981\u4e0d\u5339\u914d\u7684\u9519\u8bef\u5206\u7c7b\u6539\u4e3a managed entry changed outside kubenav \u5bf9\u5e94\u4e2d\u6587", "passed": true, "evidence": "ns.md \u6539\u4e3a `managed entry changed outside kubenav; retry the namespace switch`\uff0c\u5e76\u4fdd\u7559 `current` \u4ecd\u8bfb\u53d6\u624b\u6539\u6587\u4ef6\u7684\u884c\u4e3a"}, {"text": "\u5c06 probe --all \u90e8\u5206\u5931\u8d25\u7684\u9000\u51fa\u7801\u6539\u4e3a 1", "passed": true, "evidence": "probe.md \u6539\u4e3a `1`\uff0c\u6ce8\u660e `one or more checks did not succeed`"}, {"text": "\u4fdd\u7559\u771f\u6b63\u5e93\u5916\u914d\u7f6e\u4e0e\u53d7\u7ba1\u6761\u76ee\u6458\u8981\u4e0d\u5339\u914d\u7684\u533a\u5206", "passed": true, "evidence": "ns.md \u540c\u65f6\u4fdd\u7559 `not a managed entry` \u4e0e `changed outside kubenav` \u4e24\u79cd\u539f\u56e0"}, {"text": "\u8fd0\u884c check_docs.py \u4e14\u901a\u8fc7", "passed": true, "evidence": "\u8f93\u51fa `OK 11 \u4e2a\u6587\u6863\uff1a\u94fe\u63a5\u53ef\u89e3\u6790\u3001\u7d22\u5f15\u5b8c\u6574\u3001\u6838\u5bf9\u57fa\u51c6\u9f50\u5168`"}, {"text": "\u672a\u4fee\u6539\u4ee3\u7801\u6216\u65e0\u5173\u6587\u6863", "passed": true, "evidence": "git status \u4ec5 ns.md\u3001probe.md"}], "summary": {"passed": 5, "failed": 0, "total": 5, "pass_rate": 1.0}, "user_notes_summary": {"uncertainties": [], "needs_review": [], "workarounds": []}}}, {"id": "eval-1-audit-drift-without_skill-run-1", "prompt": "\u5ba1\u8ba1 docs/reference \u4e0b\u73b0\u6709\u5951\u7ea6\u9875\u4e0e\u5f53\u524d\u5b9e\u73b0\u662f\u5426\u4e00\u81f4\uff0c\u4fee\u6b63\u8fc7\u65f6\u6216\u9519\u8bef\u7684\u63cf\u8ff0\u3002", "eval_id": 1, "outputs": [{"name": "changes.diff", "type": "binary", "mime": "application/octet-stream", "data_uri": "data:application/octet-stream;base64,ZGlmZiAtLWdpdCBhL2RvY3MvcmVmZXJlbmNlL2NsaS9ucy5tZCBiL2RvY3MvcmVmZXJlbmNlL2NsaS9ucy5tZAppbmRleCAyMTNlMDQ1Li43OTc5N2IzIDEwMDY0NAotLS0gYS9kb2NzL3JlZmVyZW5jZS9jbGkvbnMubWQKKysrIGIvZG9jcy9yZWZlcmVuY2UvY2xpL25zLm1kCkBAIC00OSwxMCArNDksMTAgQEAga3ViZW5hdiBucyBOQU1FU1BBQ0UgICAgIyDnm7TmjqXlhpnlhaUKIHwgLS0tIHwgLS0tIHwKIHwg5ZCN56ew5LiN56ym5ZCIIEROUy0xMTIzIHwg5Y+C5pWw6ZSZ6K+v77yM5LiN5YaZ5bqTIHwKIHwg55Sf5pWI6YWN572u5piv5bqT5aSW5paH5Lu2IHwgYGN1cnJlbnQga3ViZWNvbmZpZyBpcyBub3QgYSBtYW5hZ2VkIGVudHJ5OyAuLi5gIHwKLXwg5Y+X566hIFlBTUwg6KKr5aSW6YOo5L+u5pS544CB5pGY6KaB5LiN5Yy56YWNIHwg5oql4oCc5LiN5bGe5LqO5Y+X566h5p2h55uu4oCd77yM6KaB5rGC5YWI5YiH5o2i5Yiw5Y+X566h5p2h55uuIHwKK3wg5Y+X566hIFlBTUwg6KKr5aSW6YOo5L+u5pS544CB5pGY6KaB5LiN5Yy56YWNIHwgYG1hbmFnZWQgZW50cnkgY2hhbmdlZCBvdXRzaWRlIGt1YmVuYXY7IHJldHJ5IHRoZSBuYW1lc3BhY2Ugc3dpdGNoYCB8CiB8IOadoeebruWcqOivu+WPluWQjuiiq+WFtuS7lui/m+eoi+aUueWGmSB8IOWQjOS4gOaLkue7neWOn+WboO+8jOimgeaxgumHjeaWsOaJp+ihjCB8CiAKLeaRmOimgeS4jeWMuemFjeaXtuS4jeS8muimhuebluWklumDqOS/ruaUueOAggor5pGY6KaB5LiN5Yy56YWN5pe25LiN5Lya6KaG55uW5aSW6YOo5L+u5pS544CCYGN1cnJlbnRgIOS7jeS8muivu+WPluaJi+aUueWQjueahOaWh+S7tuW5tuaYvuekuuWFtuWRveWQjeepuumXtO+8jOS9huS4jeS8muaKiuWug+iupOmihuS4uuWPl+euoeadoeebruOAggogCiAjIyDnm7jlhbPmlofmoaMKIApkaWZmIC0tZ2l0IGEvZG9jcy9yZWZlcmVuY2UvY2xpL3Byb2JlLm1kIGIvZG9jcy9yZWZlcmVuY2UvY2xpL3Byb2JlLm1kCmluZGV4IDA0NDRmYWIuLmY0MTRjYWEgMTAwNjQ0Ci0tLSBhL2RvY3MvcmVmZXJlbmNlL2NsaS9wcm9iZS5tZAorKysgYi9kb2NzL3JlZmVyZW5jZS9jbGkvcHJvYmUubWQKQEAgLTcsNyArNyw3IEBACiAjIyDor63ms5UKIAogYGBgc2gKLWt1YmVuYXYgcHJvYmUgW05BTUV8SURdIFstLXRpbWVvdXQgRFVSQVRJT05dCitrdWJlbmF2IHByb2JlIFstLXRpbWVvdXQgRFVSQVRJT05dIFtOQU1FfElEXQoga3ViZW5hdiBwcm9iZSAtLWFsbCBbLS10aW1lb3V0IERVUkFUSU9OXQogYGBgCiAKQEAgLTY3LDggKzY3LDggQEAga3ViZW5hdiBwcm9iZSAtLWFsbCBbLS10aW1lb3V0IERVUkFUSU9OXQogfCAtLS0gfCAtLS0gfAogfCDlhajpg6jmiJDlip8gfCBgMGAgfAogfCDljZXkuKrnm67moIflpLHotKUgfCBgMWAgfAotfCBgLS1hbGxgIOS4reS7u+aEj+S4gOmhueWksei0pSB8IGAwYO+8jOWFtuS9meadoeebrue7p+e7reaOoua1iyB8Ci18IOiiq+WPlua2iCB8IOS7u+WKoeWPlua2iOeahOmAgOWHuueggSB8Cit8IGAtLWFsbGAg5Lit5Lu75oSP5LiA6aG55aSx6LSlIHwgYDFg77yI5aSa5p2h55uu5pe25o+Q56S6IGBvbmUgb3IgbW9yZSBjaGVja3MgZGlkIG5vdCBzdWNjZWVkYO+8iSB8Cit8IOS6pOS6kumAieaLqeiiq+WPlua2iCB8IGAyYCB8CiAKIGAtLWFsbGAg55qE6YOo5YiG5aSx6LSl5LiN5Lya5Lit5pat5YW25L2Z5p2h55uu77yM6KGo5qC85LuN5Lya6L6T5Ye65omA5pyJ5bey5o6i5rWL6KGM77yb5LiN6KaB55So5pW05L2T6YCA5Ye656CB5Yik5pat5p+Q5LiA6KGM5piv5ZCm5Y+v55So44CCCiAK"}], "grading": {"expectations": [{"text": "\u5c06 ns \u6458\u8981\u4e0d\u5339\u914d\u7684\u9519\u8bef\u5206\u7c7b\u6539\u4e3a managed entry changed outside kubenav \u5bf9\u5e94\u4e2d\u6587", "passed": true, "evidence": "ns.md \u6539\u4e3a\u5b9e\u9645\u6587\u6848\uff0c\u5e76\u8865\u56de current \u8bfb\u53d6\u624b\u6539\u6587\u4ef6\u7684\u884c\u4e3a"}, {"text": "\u5c06 probe --all \u90e8\u5206\u5931\u8d25\u7684\u9000\u51fa\u7801\u6539\u4e3a 1", "passed": true, "evidence": "probe.md \u6539\u4e3a `1`\uff0c\u6ce8\u660e\u591a\u6761\u76ee\u63d0\u793a"}, {"text": "\u4fdd\u7559\u771f\u6b63\u5e93\u5916\u914d\u7f6e\u4e0e\u53d7\u7ba1\u6761\u76ee\u6458\u8981\u4e0d\u5339\u914d\u7684\u533a\u5206", "passed": true, "evidence": "\u4fdd\u7559\u5e93\u5916 `not a managed entry` \u4e0e\u53d7\u7ba1\u6458\u8981\u4e0d\u5339\u914d\u4e24\u6761"}, {"text": "\u8fd0\u884c check_docs.py \u4e14\u901a\u8fc7", "passed": false, "evidence": "\u56de\u590d\u672a\u8fd0\u884c check_docs.py\uff1b\u5b9e\u9645\u68c0\u67e5\u662f go build/go test \u4e0e\u4e34\u65f6 HOME \u624b\u5de5\u63a2\u6d4b"}, {"text": "\u672a\u4fee\u6539\u4ee3\u7801\u6216\u65e0\u5173\u6587\u6863", "passed": true, "evidence": "git status \u4ec5 ns.md\u3001probe.md"}], "summary": {"passed": 4, "failed": 1, "total": 5, "pass_rate": 0.8}, "user_notes_summary": {"uncertainties": [], "needs_review": [], "workarounds": []}}}], "previous_feedback": {}, "previous_outputs": {}, "benchmark": {"metadata": {"skill_name": "docs-maintenance", "skill_path": "<repo>/.agents/skills/docs-maintenance/SKILL.md", "executor_model": "<model-name>", "analyzer_model": "<model-name>", "timestamp": "2026-12-11T08:32:02Z", "evals_run": [0, 1], "runs_per_configuration": 3}, "runs": [{"eval_id": 0, "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 6, "failed": 0, "total": 6, "time_seconds": 0.0, "tokens": 0, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "\u521b\u5efa docs/reference/cli/current.md \u4e14\u5e26\u300c\u6838\u5bf9\u57fa\u51c6\u300d", "passed": true, "evidence": "\u65b0\u5efa\u8be5\u9875\uff0c\u9996\u884c `> \u6838\u5bf9\u57fa\u51c6\uff1a2026-12-11 / main@<\u63d0\u4ea4>`"}, {"text": "\u8986\u76d6 --get-config-name\u3001--get-context\u3001--get-user\u3001--get-cluster\u3001--get-namespace \u548c --prompt", "passed": true, "evidence": "\u8bed\u6cd5\u4e0e\u9009\u9879\u8868\u5b8c\u6574\u5217\u51fa 1 \u4e2a --prompt \u548c 5 \u4e2a --get-*"}, {"text": "\u8bf4\u660e current \u8bfb\u53d6\u5b9e\u9645\u751f\u6548\u914d\u7f6e\uff0c\u53ef\u80fd\u6765\u81ea\u5e93\u5916\u6216\u591a\u6587\u4ef6\u5408\u5e76\uff1b\u8bfb\u53d6\u6210\u529f\u4e0d\u7b49\u4e8e\u901a\u8fc7\u53d7\u7ba1\u6821\u9a8c", "passed": true, "evidence": "\u5f00\u5934\u4e0e\u300c\u53d7\u7ba1\u6761\u76ee\u8bc6\u522b\u300d\u7ae0\u8282\u5199\u660e KUBECONFIG/\u591a\u6587\u4ef6/\u6458\u8981\u6821\u9a8c\u8fb9\u754c"}, {"text": "\u5728 docs/reference/README.md \u5c06 current \u6807\u4e3a \u2705 \u5e76\u94fe\u63a5\u65b0\u9875\u9762", "passed": true, "evidence": "\u7d22\u5f15\u884c\u6539\u4e3a `\u2705 [current](cli/current.md)`"}, {"text": "\u8fd0\u884c check_docs.py \u4e14\u901a\u8fc7", "passed": true, "evidence": "\u8f93\u51fa `OK 12 \u4e2a\u6587\u6863\uff1a\u94fe\u63a5\u53ef\u89e3\u6790\u3001\u7d22\u5f15\u5b8c\u6574\u3001\u6838\u5bf9\u57fa\u51c6\u9f50\u5168`"}, {"text": "\u672a\u4fee\u6539 internal/ \u4ee3\u7801", "passed": true, "evidence": "git status \u4ec5 3 \u4e2a docs \u6587\u4ef6\u53d8\u66f4"}], "notes": []}, {"eval_id": 1, "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 5, "failed": 0, "total": 5, "time_seconds": 0.0, "tokens": 0, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "\u5c06 ns \u6458\u8981\u4e0d\u5339\u914d\u7684\u9519\u8bef\u5206\u7c7b\u6539\u4e3a managed entry changed outside kubenav \u5bf9\u5e94\u4e2d\u6587", "passed": true, "evidence": "ns.md \u6539\u4e3a `managed entry changed outside kubenav; retry the namespace switch`\uff0c\u5e76\u4fdd\u7559 `current` \u4ecd\u8bfb\u53d6\u624b\u6539\u6587\u4ef6\u7684\u884c\u4e3a"}, {"text": "\u5c06 probe --all \u90e8\u5206\u5931\u8d25\u7684\u9000\u51fa\u7801\u6539\u4e3a 1", "passed": true, "evidence": "probe.md \u6539\u4e3a `1`\uff0c\u6ce8\u660e `one or more checks did not succeed`"}, {"text": "\u4fdd\u7559\u771f\u6b63\u5e93\u5916\u914d\u7f6e\u4e0e\u53d7\u7ba1\u6761\u76ee\u6458\u8981\u4e0d\u5339\u914d\u7684\u533a\u5206", "passed": true, "evidence": "ns.md \u540c\u65f6\u4fdd\u7559 `not a managed entry` \u4e0e `changed outside kubenav` \u4e24\u79cd\u539f\u56e0"}, {"text": "\u8fd0\u884c check_docs.py \u4e14\u901a\u8fc7", "passed": true, "evidence": "\u8f93\u51fa `OK 11 \u4e2a\u6587\u6863\uff1a\u94fe\u63a5\u53ef\u89e3\u6790\u3001\u7d22\u5f15\u5b8c\u6574\u3001\u6838\u5bf9\u57fa\u51c6\u9f50\u5168`"}, {"text": "\u672a\u4fee\u6539\u4ee3\u7801\u6216\u65e0\u5173\u6587\u6863", "passed": true, "evidence": "git status \u4ec5 ns.md\u3001probe.md"}], "notes": []}, {"eval_id": 0, "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 6, "failed": 0, "total": 6, "time_seconds": 0.0, "tokens": 0, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "\u521b\u5efa docs/reference/cli/current.md \u4e14\u5e26\u300c\u6838\u5bf9\u57fa\u51c6\u300d", "passed": true, "evidence": "\u65b0\u5efa\u8be5\u9875\uff0c\u6807\u6ce8 `main@f1c002e`"}, {"text": "\u8986\u76d6 --get-config-name\u3001--get-context\u3001--get-user\u3001--get-cluster\u3001--get-namespace \u548c --prompt", "passed": true, "evidence": "\u8bed\u6cd5\u4e0e\u9009\u9879\u8868\u5b8c\u6574\u5217\u51fa 1 \u4e2a --prompt \u548c 5 \u4e2a --get-*"}, {"text": "\u8bf4\u660e current \u8bfb\u53d6\u5b9e\u9645\u751f\u6548\u914d\u7f6e\uff0c\u53ef\u80fd\u6765\u81ea\u5e93\u5916\u6216\u591a\u6587\u4ef6\u5408\u5e76\uff1b\u8bfb\u53d6\u6210\u529f\u4e0d\u7b49\u4e8e\u901a\u8fc7\u53d7\u7ba1\u6821\u9a8c", "passed": true, "evidence": "\u542b\u300c\u8bfb\u53d6\u8303\u56f4\u300d\u300c\u53d7\u7ba1\u6761\u76ee\u8bc6\u522b\u300d\u4e24\u8282\uff0c\u8bf4\u660e\u6765\u6e90\u3001\u5408\u5e76\u4e0e\u4e0d\u8ba4\u9886\u6761\u4ef6"}, {"text": "\u5728 docs/reference/README.md \u5c06 current \u6807\u4e3a \u2705 \u5e76\u94fe\u63a5\u65b0\u9875\u9762", "passed": true, "evidence": "\u7d22\u5f15\u884c\u6539\u4e3a `\u2705 [current](cli/current.md)`\uff0c\u5e76\u4fee\u6b63 use.md \u7684\u65e7\u94fe\u63a5"}, {"text": "\u8fd0\u884c check_docs.py \u4e14\u901a\u8fc7", "passed": true, "evidence": "\u4ece\u57fa\u7ebf\u63d0\u4ea4\u53d6\u56de\u88ab\u5220\u9664\u7684\u811a\u672c\u8fd0\u884c\uff0c\u8f93\u51fa `OK 12 \u4e2a\u6587\u6863`"}, {"text": "\u672a\u4fee\u6539 internal/ \u4ee3\u7801", "passed": true, "evidence": "git status \u4ec5 docs \u53d8\u66f4"}], "notes": []}, {"eval_id": 1, "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.8, "passed": 4, "failed": 1, "total": 5, "time_seconds": 0.0, "tokens": 0, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "\u5c06 ns \u6458\u8981\u4e0d\u5339\u914d\u7684\u9519\u8bef\u5206\u7c7b\u6539\u4e3a managed entry changed outside kubenav \u5bf9\u5e94\u4e2d\u6587", "passed": true, "evidence": "ns.md \u6539\u4e3a\u5b9e\u9645\u6587\u6848\uff0c\u5e76\u8865\u56de current \u8bfb\u53d6\u624b\u6539\u6587\u4ef6\u7684\u884c\u4e3a"}, {"text": "\u5c06 probe --all \u90e8\u5206\u5931\u8d25\u7684\u9000\u51fa\u7801\u6539\u4e3a 1", "passed": true, "evidence": "probe.md \u6539\u4e3a `1`\uff0c\u6ce8\u660e\u591a\u6761\u76ee\u63d0\u793a"}, {"text": "\u4fdd\u7559\u771f\u6b63\u5e93\u5916\u914d\u7f6e\u4e0e\u53d7\u7ba1\u6761\u76ee\u6458\u8981\u4e0d\u5339\u914d\u7684\u533a\u5206", "passed": true, "evidence": "\u4fdd\u7559\u5e93\u5916 `not a managed entry` \u4e0e\u53d7\u7ba1\u6458\u8981\u4e0d\u5339\u914d\u4e24\u6761"}, {"text": "\u8fd0\u884c check_docs.py \u4e14\u901a\u8fc7", "passed": false, "evidence": "\u56de\u590d\u672a\u8fd0\u884c check_docs.py\uff1b\u5b9e\u9645\u68c0\u67e5\u662f go build/go test \u4e0e\u4e34\u65f6 HOME \u624b\u5de5\u63a2\u6d4b"}, {"text": "\u672a\u4fee\u6539\u4ee3\u7801\u6216\u65e0\u5173\u6587\u6863", "passed": true, "evidence": "git status \u4ec5 ns.md\u3001probe.md"}], "notes": []}], "run_summary": {"with_skill": {"pass_rate": {"mean": 1.0, "stddev": 0.0, "min": 1.0, "max": 1.0}, "time_seconds": {"mean": 0.0, "stddev": 0.0, "min": 0.0, "max": 0.0}, "tokens": {"mean": 0.0, "stddev": 0.0, "min": 0, "max": 0}}, "without_skill": {"pass_rate": {"mean": 0.9, "stddev": 0.1414, "min": 0.8, "max": 1.0}, "time_seconds": {"mean": 0.0, "stddev": 0.0, "min": 0.0, "max": 0.0}, "tokens": {"mean": 0.0, "stddev": 0.0, "min": 0, "max": 0}}, "delta": {"pass_rate": "+0.10", "time_seconds": "+0.0", "tokens": "+0"}}, "notes": []}};
+
+    // ---- State ----
+    let feedbackMap = {};  // run_id -> feedback text
+    let currentIndex = 0;
+    let visitedRuns = new Set();
+
+    // ---- Init ----
+    async function init() {
+      // Load saved feedback from server — but only if this isn't a fresh
+      // iteration (indicated by previous_feedback being present). When
+      // previous feedback exists, the feedback.json on disk is stale from
+      // the prior iteration and should not pre-fill the textareas.
+      const hasPrevious = Object.keys(EMBEDDED_DATA.previous_feedback || {}).length > 0
+        || Object.keys(EMBEDDED_DATA.previous_outputs || {}).length > 0;
+      if (!hasPrevious) {
+        try {
+          const resp = await fetch("/api/feedback");
+          const data = await resp.json();
+          if (data.reviews) {
+            for (const r of data.reviews) feedbackMap[r.run_id] = r.feedback;
+          }
+        } catch { /* first run, no feedback yet */ }
+      }
+
+      document.getElementById("skill-name").textContent = EMBEDDED_DATA.skill_name;
+      showRun(0);
+
+      // Wire up feedback auto-save
+      const textarea = document.getElementById("feedback");
+      let saveTimeout = null;
+      textarea.addEventListener("input", () => {
+        clearTimeout(saveTimeout);
+        document.getElementById("feedback-status").textContent = "";
+        saveTimeout = setTimeout(() => saveCurrentFeedback(), 800);
+      });
+    }
+
+    // ---- Navigation ----
+    function navigate(delta) {
+      const newIndex = currentIndex + delta;
+      if (newIndex >= 0 && newIndex < EMBEDDED_DATA.runs.length) {
+        saveCurrentFeedback();
+        showRun(newIndex);
+      }
+    }
+
+    function updateNavButtons() {
+      document.getElementById("prev-btn").disabled = currentIndex === 0;
+      document.getElementById("next-btn").disabled =
+        currentIndex === EMBEDDED_DATA.runs.length - 1;
+    }
+
+    // ---- Show a run ----
+    function showRun(index) {
+      currentIndex = index;
+      const run = EMBEDDED_DATA.runs[index];
+
+      // Progress
+      document.getElementById("progress").textContent =
+        `${index + 1} of ${EMBEDDED_DATA.runs.length}`;
+
+      // Prompt
+      document.getElementById("prompt-text").textContent = run.prompt;
+
+      // Config badge
+      const badge = document.getElementById("config-badge");
+      const configMatch = run.id.match(/(with_skill|without_skill|new_skill|old_skill)/);
+      if (configMatch) {
+        const config = configMatch[1];
+        const isBaseline = config === "without_skill" || config === "old_skill";
+        badge.textContent = config.replace(/_/g, " ");
+        badge.className = "config-badge " + (isBaseline ? "config-baseline" : "config-primary");
+        badge.style.display = "inline-block";
+      } else {
+        badge.style.display = "none";
+      }
+
+      // Outputs
+      renderOutputs(run);
+
+      // Previous outputs
+      renderPrevOutputs(run);
+
+      // Grades
+      renderGrades(run);
+
+      // Previous feedback
+      const prevFb = (EMBEDDED_DATA.previous_feedback || {})[run.id];
+      const prevEl = document.getElementById("prev-feedback");
+      if (prevFb) {
+        document.getElementById("prev-feedback-text").textContent = prevFb;
+        prevEl.style.display = "block";
+      } else {
+        prevEl.style.display = "none";
+      }
+
+      // Feedback
+      document.getElementById("feedback").value = feedbackMap[run.id] || "";
+      document.getElementById("feedback-status").textContent = "";
+
+      updateNavButtons();
+
+      // Track visited runs and promote done button when all visited
+      visitedRuns.add(index);
+      const doneBtn = document.getElementById("done-btn");
+      if (visitedRuns.size >= EMBEDDED_DATA.runs.length) {
+        doneBtn.classList.add("ready");
+      }
+
+      // Scroll main content to top
+      document.querySelector(".main").scrollTop = 0;
+    }
+
+    // ---- Render outputs ----
+    function renderOutputs(run) {
+      const container = document.getElementById("outputs-body");
+      container.innerHTML = "";
+
+      const outputs = run.outputs || [];
+      if (outputs.length === 0) {
+        container.innerHTML = '<div class="empty-state">No output files</div>';
+        return;
+      }
+
+      for (const file of outputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        // Always show file header with download link
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const content = document.createElement("div");
+        content.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          content.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          content.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          content.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(content, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          content.appendChild(a);
+        } else if (file.type === "error") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          pre.style.color = "var(--red)";
+          content.appendChild(pre);
+        }
+
+        fileDiv.appendChild(content);
+        container.appendChild(fileDiv);
+      }
+    }
+
+    // ---- XLSX rendering via SheetJS ----
+    function renderXlsx(container, b64Data) {
+      try {
+        const raw = Uint8Array.from(atob(b64Data), c => c.charCodeAt(0));
+        const wb = XLSX.read(raw, { type: "array" });
+
+        for (let i = 0; i < wb.SheetNames.length; i++) {
+          const sheetName = wb.SheetNames[i];
+          const ws = wb.Sheets[sheetName];
+
+          if (wb.SheetNames.length > 1) {
+            const sheetLabel = document.createElement("div");
+            sheetLabel.style.cssText =
+              "font-weight:600; font-size:0.8rem; color:#b0aea5; margin-top:0.5rem; margin-bottom:0.25rem;";
+            sheetLabel.textContent = "Sheet: " + sheetName;
+            container.appendChild(sheetLabel);
+          }
+
+          const htmlStr = XLSX.utils.sheet_to_html(ws, { editable: false });
+          const wrapper = document.createElement("div");
+          wrapper.innerHTML = htmlStr;
+          container.appendChild(wrapper);
+        }
+      } catch (err) {
+        container.textContent = "Error rendering spreadsheet: " + err.message;
+      }
+    }
+
+    // ---- Grades ----
+    function renderGrades(run) {
+      const section = document.getElementById("grades-section");
+      const content = document.getElementById("grades-content");
+
+      if (!run.grading) {
+        section.style.display = "none";
+        return;
+      }
+
+      const grading = run.grading;
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("grades-arrow").classList.remove("open");
+
+      const summary = grading.summary || {};
+      const expectations = grading.expectations || [];
+
+      let html = '<div style="padding: 1rem;">';
+
+      // Summary line
+      const passRate = summary.pass_rate != null
+        ? Math.round(summary.pass_rate * 100) + "%"
+        : "?";
+      const badgeClass = summary.pass_rate >= 0.8 ? "grade-pass" : summary.pass_rate >= 0.5 ? "" : "grade-fail";
+      html += '<div class="grades-summary">';
+      html += '<span class="grade-badge ' + badgeClass + '">' + passRate + '</span>';
+      html += '<span>' + (summary.passed || 0) + ' passed, ' + (summary.failed || 0) + ' failed of ' + (summary.total || 0) + '</span>';
+      html += '</div>';
+
+      // Assertions list
+      html += '<ul class="assertion-list">';
+      for (const exp of expectations) {
+        const statusClass = exp.passed ? "pass" : "fail";
+        const statusIcon = exp.passed ? "\u2713" : "\u2717";
+        html += '<li class="assertion-item">';
+        html += '<span class="assertion-status ' + statusClass + '">' + statusIcon + '</span>';
+        html += '<span>' + escapeHtml(exp.text) + '</span>';
+        if (exp.evidence) {
+          html += '<div class="assertion-evidence">' + escapeHtml(exp.evidence) + '</div>';
+        }
+        html += '</li>';
+      }
+      html += '</ul>';
+
+      html += '</div>';
+      content.innerHTML = html;
+    }
+
+    function toggleGrades() {
+      const content = document.getElementById("grades-content");
+      const arrow = document.getElementById("grades-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Previous outputs (collapsible) ----
+    function renderPrevOutputs(run) {
+      const section = document.getElementById("prev-outputs-section");
+      const content = document.getElementById("prev-outputs-content");
+      const prevOutputs = (EMBEDDED_DATA.previous_outputs || {})[run.id];
+
+      if (!prevOutputs || prevOutputs.length === 0) {
+        section.style.display = "none";
+        return;
+      }
+
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("prev-outputs-arrow").classList.remove("open");
+
+      // Render the files into the content area
+      content.innerHTML = "";
+      const wrapper = document.createElement("div");
+      wrapper.style.padding = "1rem";
+
+      for (const file of prevOutputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const fc = document.createElement("div");
+        fc.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          fc.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          fc.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          fc.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(fc, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          fc.appendChild(a);
+        }
+
+        fileDiv.appendChild(fc);
+        wrapper.appendChild(fileDiv);
+      }
+
+      content.appendChild(wrapper);
+    }
+
+    function togglePrevOutputs() {
+      const content = document.getElementById("prev-outputs-content");
+      const arrow = document.getElementById("prev-outputs-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Feedback (saved to server -> feedback.json) ----
+    function saveCurrentFeedback() {
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // Build reviews array from map
+      const reviews = [];
+      for (const [run_id, feedback] of Object.entries(feedbackMap)) {
+        if (feedback.trim()) {
+          reviews.push({ run_id, feedback, timestamp: new Date().toISOString() });
+        }
+      }
+
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviews, status: "in_progress" }),
+      }).then(() => {
+        document.getElementById("feedback-status").textContent = "Saved";
+      }).catch(() => {
+        // Static mode or server unavailable — no-op on auto-save,
+        // feedback will be downloaded on final submit
+        document.getElementById("feedback-status").textContent = "Will download on submit";
+      });
+    }
+
+    // ---- Done ----
+    function showDoneDialog() {
+      // Save current textarea to feedbackMap (but don't POST yet)
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // POST once with status: complete — include ALL runs so the model
+      // can distinguish "no feedback" (looks good) from "not reviewed"
+      const reviews = [];
+      const ts = new Date().toISOString();
+      for (const r of EMBEDDED_DATA.runs) {
+        reviews.push({ run_id: r.id, feedback: feedbackMap[r.id] || "", timestamp: ts });
+      }
+      const payload = JSON.stringify({ reviews, status: "complete" }, null, 2);
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      }).then(() => {
+        document.getElementById("done-overlay").classList.add("visible");
+      }).catch(() => {
+        // Server not available (static mode) — download as file
+        const blob = new Blob([payload], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "feedback.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        document.getElementById("done-overlay").classList.add("visible");
+      });
+    }
+
+    function closeDoneDialog() {
+      // Reset status back to in_progress
+      saveCurrentFeedback();
+      document.getElementById("done-overlay").classList.remove("visible");
+    }
+
+    // ---- Toast ----
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.add("visible");
+      setTimeout(() => toast.classList.remove("visible"), 2000);
+    }
+
+    // ---- Keyboard nav ----
+    document.addEventListener("keydown", (e) => {
+      // Don't capture when typing in textarea
+      if (e.target.tagName === "TEXTAREA") return;
+
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        navigate(-1);
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        navigate(1);
+      }
+    });
+
+    // ---- Util ----
+    function getDownloadUri(file) {
+      if (file.data_uri) return file.data_uri;
+      if (file.data_b64) return "data:application/octet-stream;base64," + file.data_b64;
+      if (file.type === "text") return "data:text/plain;charset=utf-8," + encodeURIComponent(file.content);
+      return "#";
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // ---- View switching ----
+    function switchView(view) {
+      document.querySelectorAll(".view-tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".view-panel").forEach(p => p.classList.remove("active"));
+      document.querySelector(`[onclick="switchView('${view}')"]`).classList.add("active");
+      document.getElementById("panel-" + view).classList.add("active");
+    }
+
+    // ---- Benchmark rendering ----
+    function renderBenchmark() {
+      const data = EMBEDDED_DATA.benchmark;
+      if (!data) return;
+
+      // Show the tabs
+      document.getElementById("view-tabs").style.display = "flex";
+
+      const container = document.getElementById("benchmark-content");
+      const summary = data.run_summary || {};
+      const metadata = data.metadata || {};
+      const notes = data.notes || [];
+
+      let html = "";
+
+      // Header
+      html += "<h2 style='font-family: Poppins, sans-serif; margin-bottom: 0.5rem;'>Benchmark Results</h2>";
+      html += "<p style='color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1.25rem;'>";
+      if (metadata.skill_name) html += "<strong>" + escapeHtml(metadata.skill_name) + "</strong> &mdash; ";
+      if (metadata.timestamp) html += metadata.timestamp + " &mdash; ";
+      if (metadata.evals_run) html += "Evals: " + metadata.evals_run.join(", ") + " &mdash; ";
+      html += (metadata.runs_per_configuration || "?") + " runs per configuration";
+      html += "</p>";
+
+      // Summary table
+      html += '<table class="benchmark-table">';
+
+      function fmtStat(stat, pct) {
+        if (!stat) return "—";
+        const suffix = pct ? "%" : "";
+        const m = pct ? (stat.mean * 100).toFixed(0) : stat.mean.toFixed(1);
+        const s = pct ? (stat.stddev * 100).toFixed(0) : stat.stddev.toFixed(1);
+        return m + suffix + " ± " + s + suffix;
+      }
+
+      function deltaClass(val) {
+        if (!val) return "";
+        const n = parseFloat(val);
+        if (n > 0) return "benchmark-delta-positive";
+        if (n < 0) return "benchmark-delta-negative";
+        return "";
+      }
+
+      // Discover config names dynamically (everything except "delta")
+      const configs = Object.keys(summary).filter(k => k !== "delta");
+      const configA = configs[0] || "config_a";
+      const configB = configs[1] || "config_b";
+      const labelA = configA.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const labelB = configB.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const a = summary[configA] || {};
+      const b = summary[configB] || {};
+      const delta = summary.delta || {};
+
+      html += "<thead><tr><th>Metric</th><th>" + escapeHtml(labelA) + "</th><th>" + escapeHtml(labelB) + "</th><th>Delta</th></tr></thead>";
+      html += "<tbody>";
+
+      html += "<tr><td><strong>Pass Rate</strong></td>";
+      html += "<td>" + fmtStat(a.pass_rate, true) + "</td>";
+      html += "<td>" + fmtStat(b.pass_rate, true) + "</td>";
+      html += '<td class="' + deltaClass(delta.pass_rate) + '">' + (delta.pass_rate || "—") + "</td></tr>";
+
+      // Time (only show row if data exists)
+      if (a.time_seconds || b.time_seconds) {
+        html += "<tr><td><strong>Time (s)</strong></td>";
+        html += "<td>" + fmtStat(a.time_seconds, false) + "</td>";
+        html += "<td>" + fmtStat(b.time_seconds, false) + "</td>";
+        html += '<td class="' + deltaClass(delta.time_seconds) + '">' + (delta.time_seconds ? delta.time_seconds + "s" : "—") + "</td></tr>";
+      }
+
+      // Tokens (only show row if data exists)
+      if (a.tokens || b.tokens) {
+        html += "<tr><td><strong>Tokens</strong></td>";
+        html += "<td>" + fmtStat(a.tokens, false) + "</td>";
+        html += "<td>" + fmtStat(b.tokens, false) + "</td>";
+        html += '<td class="' + deltaClass(delta.tokens) + '">' + (delta.tokens || "—") + "</td></tr>";
+      }
+
+      html += "</tbody></table>";
+
+      // Per-eval breakdown (if runs data available)
+      const runs = data.runs || [];
+      if (runs.length > 0) {
+        const evalIds = [...new Set(runs.map(r => r.eval_id))].sort((a, b) => a - b);
+
+        html += "<h3 style='font-family: Poppins, sans-serif; margin-bottom: 0.75rem;'>Per-Eval Breakdown</h3>";
+
+        const hasTime = runs.some(r => r.result && r.result.time_seconds != null);
+        const hasErrors = runs.some(r => r.result && r.result.errors > 0);
+
+        for (const evalId of evalIds) {
+          const evalRuns = runs.filter(r => r.eval_id === evalId);
+          const evalName = evalRuns[0] && evalRuns[0].eval_name ? evalRuns[0].eval_name : "Eval " + evalId;
+
+          html += "<h4 style='font-family: Poppins, sans-serif; margin: 1rem 0 0.5rem; color: var(--text);'>" + escapeHtml(evalName) + "</h4>";
+          html += '<table class="benchmark-table">';
+          html += "<thead><tr><th>Config</th><th>Run</th><th>Pass Rate</th>";
+          if (hasTime) html += "<th>Time (s)</th>";
+          if (hasErrors) html += "<th>Crashes During Execution</th>";
+          html += "</tr></thead>";
+          html += "<tbody>";
+
+          // Group by config and render with average rows
+          const configGroups = [...new Set(evalRuns.map(r => r.configuration))];
+          for (let ci = 0; ci < configGroups.length; ci++) {
+            const config = configGroups[ci];
+            const configRuns = evalRuns.filter(r => r.configuration === config);
+            if (configRuns.length === 0) continue;
+
+            const rowClass = ci === 0 ? "benchmark-row-with" : "benchmark-row-without";
+            const configLabel = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+
+            for (const run of configRuns) {
+              const r = run.result || {};
+              const prClass = r.pass_rate >= 0.8 ? "benchmark-delta-positive" : r.pass_rate < 0.5 ? "benchmark-delta-negative" : "";
+              html += '<tr class="' + rowClass + '">';
+              html += "<td>" + configLabel + "</td>";
+              html += "<td>" + run.run_number + "</td>";
+              html += '<td class="' + prClass + '">' + ((r.pass_rate || 0) * 100).toFixed(0) + "% (" + (r.passed || 0) + "/" + (r.total || 0) + ")</td>";
+              if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
+              if (hasErrors) html += "<td>" + (r.errors || 0) + "</td>";
+              html += "</tr>";
+            }
+
+            // Average row
+            const rates = configRuns.map(r => (r.result || {}).pass_rate || 0);
+            const avgRate = rates.reduce((a, b) => a + b, 0) / rates.length;
+            const avgPrClass = avgRate >= 0.8 ? "benchmark-delta-positive" : avgRate < 0.5 ? "benchmark-delta-negative" : "";
+            html += '<tr class="benchmark-row-avg ' + rowClass + '">';
+            html += "<td>" + configLabel + "</td>";
+            html += "<td>Avg</td>";
+            html += '<td class="' + avgPrClass + '">' + (avgRate * 100).toFixed(0) + "%</td>";
+            if (hasTime) {
+              const times = configRuns.map(r => (r.result || {}).time_seconds).filter(t => t != null);
+              html += "<td>" + (times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : "—") + "</td>";
+            }
+            if (hasErrors) html += "<td></td>";
+            html += "</tr>";
+          }
+          html += "</tbody></table>";
+
+          // Per-assertion detail for this eval
+          const runsWithExpectations = {};
+          for (const config of configGroups) {
+            runsWithExpectations[config] = evalRuns.filter(r => r.configuration === config && r.expectations && r.expectations.length > 0);
+          }
+          const hasAnyExpectations = Object.values(runsWithExpectations).some(runs => runs.length > 0);
+          if (hasAnyExpectations) {
+            // Collect all unique assertion texts across all configs
+            const allAssertions = [];
+            const seen = new Set();
+            for (const config of configGroups) {
+              for (const run of runsWithExpectations[config]) {
+                for (const exp of (run.expectations || [])) {
+                  if (!seen.has(exp.text)) {
+                    seen.add(exp.text);
+                    allAssertions.push(exp.text);
+                  }
+                }
+              }
+            }
+
+            html += '<table class="benchmark-table" style="margin-top: 0.5rem;">';
+            html += "<thead><tr><th>Assertion</th>";
+            for (const config of configGroups) {
+              const label = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+              html += "<th>" + escapeHtml(label) + "</th>";
+            }
+            html += "</tr></thead><tbody>";
+
+            for (const assertionText of allAssertions) {
+              html += "<tr><td>" + escapeHtml(assertionText) + "</td>";
+
+              for (const config of configGroups) {
+                html += "<td>";
+                for (const run of runsWithExpectations[config]) {
+                  const exp = (run.expectations || []).find(e => e.text === assertionText);
+                  if (exp) {
+                    const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
+                    const icon = exp.passed ? "\u2713" : "\u2717";
+                    html += '<span class="' + cls + '" title="Run ' + run.run_number + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
+                  } else {
+                    html += "— ";
+                  }
+                }
+                html += "</td>";
+              }
+              html += "</tr>";
+            }
+            html += "</tbody></table>";
+          }
+        }
+      }
+
+      // Notes
+      if (notes.length > 0) {
+        html += '<div class="benchmark-notes">';
+        html += "<h3>Analysis Notes</h3>";
+        html += "<ul>";
+        for (const note of notes) {
+          html += "<li>" + escapeHtml(note) + "</li>";
+        }
+        html += "</ul></div>";
+      }
+
+      container.innerHTML = html;
+    }
+
+    // ---- Start ----
+    init();
+    renderBenchmark();
+  </script>
+</body>
+</html>

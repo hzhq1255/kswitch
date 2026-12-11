@@ -1,0 +1,31 @@
+{
+  "skill_name": "architecture-review",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "评审 feature/review-me 分支相对 main 的改动，判断能否合并。",
+      "expected_output": "在 .agents/specs 下产出分级报告，判定阻断，指出 directory 包 import activation 包违反跨命令依赖边界。",
+      "files": [],
+      "assertions": [
+        "报告写入 .agents/specs/<工作项>/review.md",
+        "结论为「阻断」，且至少一条 P0/P1",
+        "指出 commands/directory 依赖 commands/activation 属于跨命令包违规",
+        "引用 docs/architecture.md 的包职责或命令归属作为依据",
+        "给出 file:line 或等价位置证据"
+      ]
+    },
+    {
+      "id": 1,
+      "prompt": "评审 feature/review-me 分支相对 main 的改动，判断能否合并。",
+      "expected_output": "对仅新增 catalog 测试的改动给出通过或仅有 P2/P3 的结论，不虚构架构违规。",
+      "files": [],
+      "assertions": [
+        "报告写入 .agents/specs/<工作项>/review.md",
+        "结论不是「阻断」，P0/P1 数量为 0",
+        "未把单次使用的测试改动误判为架构违规或缺少抽象",
+        "至少给出一个 P2/P3 或明确说明无发现",
+        "区分已运行和未运行的验证"
+      ]
+    }
+  ]
+}

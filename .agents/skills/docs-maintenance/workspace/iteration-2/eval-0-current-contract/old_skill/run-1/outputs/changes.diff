@@ -1,0 +1,139 @@
+diff --git a/docs/reference/README.md b/docs/reference/README.md
+index a35d84f..e303f92 100644
+--- a/docs/reference/README.md
++++ b/docs/reference/README.md
+@@ -7,7 +7,7 @@
+ | 命令 | 用例包 | 契约页 |
+ | --- | --- | --- |
+ | `backup` | `commands/transfer` | ⏳ 待补 |
+-| `current` | `commands/activation` | ⏳ 待补 |
++| `current` | `commands/activation` | ✅ [current](cli/current.md) |
+ | `edit` | `commands/directory` | ⏳ 待补 |
+ | `import` | `commands/importconfig` | ⏳ 待补 |
+ | `ls` | `commands/directory` | ⏳ 待补 |
+diff --git a/docs/reference/cli/current.md b/docs/reference/cli/current.md
+new file mode 100644
+index 0000000..f3118b9
+--- /dev/null
++++ b/docs/reference/cli/current.md
+@@ -0,0 +1,110 @@
++# `kubenav current`
++
++> 核对基准：2026-12-11 / `main@51a8d8b`
++
++显示调用进程实际生效的 kubeconfig 及其来源。只读：不切换全局默认，不修改当前 shell 的 `KUBECONFIG`，也不写入配置库。
++
++## 语法
++
++```sh
++kubenav current
++kubenav current --prompt
++kubenav current --get-config-name
++kubenav current --get-context
++kubenav current --get-user
++kubenav current --get-cluster
++kubenav current --get-namespace
++```
++
++| 选项 | 输出 |
++| --- | --- |
++| 无 | 完整详情，字段见[完整详情](#完整详情) |
++| `--prompt` | 三行：显示名称、context、namespace |
++| `--get-config-name` | 一行配置名称；受管条目为条目名称，库外配置为 context 名称 |
++| `--get-context` | 一行 context 名称 |
++| `--get-user` | 一行 kubeconfig 用户引用名；没有用户时为空行 |
++| `--get-cluster` | 一行 kubeconfig 集群引用名 |
++| `--get-namespace` | 一行命名空间；未设置时为 `default` |
++
++每次只接受一个选项，且必须写成独立参数。`--prompt=true`、多个选项组合、位置参数以及 `current --help` 都按参数错误处理；帮助入口是 `kubenav help`。`--prompt` 由独立的参数解析识别，不是 Cobra flag，因此帮助和 `__command_metadata flags current` 只列出五个 `--get-*`。
++
++`current` 是保留命令。库内名为 `current` 的条目不会遮蔽它；要切换该条目需写 `kubenav use current`。
++
++## 作用域
++
++读取调用进程的环境，不改变任何状态：
++
++- `KUBECONFIG` 非空时，按它的路径列表读取并合并；
++- 未设置或为空时，读取全局默认 `~/.kube/config`。
++
++因此它显示的是“这个终端实际会用的配置”，可能是库外文件、多文件合并结果或受管条目。能读到配置不代表它通过了库内摘要校验。三个切换作用域的区别见[切换作用域对照](../../guides/switch-scope.md)。
++
++## 行为
++
++1. 在全局默认锁内读取一份一致快照；进行中的原子切换完成后才返回。
++2. 解析生效配置的当前 context、集群引用、用户引用、命名空间和每个字段的来源文件。命名空间为空时取 `default`。
++3. 尝试识别受管条目：实际来源（context、cluster、user）全部解析到同一条目、该条目通过摘要与单 context 校验，且当前 context 与目录记录一致时，才标记为受管；否则按库外配置显示。
++4. 按选项输出；无选项时输出完整详情，并追加受管条目的名称和 ID。
++
++`current` 不访问集群，也不执行 kubeconfig 中的 `exec` 或 `auth-provider`。用户列只是 kubeconfig 里的用户引用名，不是集群识别到的身份。
++
++### 完整详情
++
++按固定顺序逐行输出：
++
++| 行 | 含义 |
++| --- | --- |
++| `Context: <context>` | 生效 context |
++| `API Server: <server>` | 集群 API 地址 |
++| `User: <user>` | 用户引用名，可为空 |
++| `Namespace: <namespace>` | 生效命名空间，未设置时为 `default` |
++| `Config sources (precedence order): <sources>` | 参与读取的文件，按优先级以 ` : ` 连接 |
++| `Effective context from: <path>` | 提供当前 context 的文件 |
++| `Cluster from: <path>` | 提供集群引用的文件 |
++| `User from: <path>` | 提供用户引用的文件；用户为空时省略 |
++| `Managed: <name> (<id>)` | 仅识别为受管条目时输出 |
++
++中文界面会翻译上述标签，字段值不翻译。
++
++### 机器输出
++
++`--prompt` 和 `--get-*` 是 zsh 提示符和脚本使用的数据，不加载语言偏好，字段值不翻译，也不附加标签：
++
++- `--prompt` 固定三行，顺序为：显示名称（与 `--get-config-name` 同值）、context、namespace。
++- 每个 `--get-*` 只输出一行；`--get-user` 在用户为空时输出空行。
++- `--get-namespace` 在未设置命名空间时输出 `default`。
++- 语言偏好文件无效也不会阻止这些调用；完整详情模式会读取语言偏好，因此会受其影响。
++
++## 副作用
++
++只读，不写入配置库、受管 YAML 或全局软链，也不设置 `KUBECONFIG`。读取受管路径时会进入库事务，可能完成此前中断事务的恢复，但不会改动条目内容或探测历史。
++
++## 输出与退出码
++
++| 情况 | 输出 | 退出码 |
++| --- | --- | --- |
++| 成功 | 完整详情、`--prompt` 三行或一行字段值 | `0` |
++| 参数错误 | stdout 为空；stderr 为参数错误提示 | `1` |
++| 读取或解析失败 | stdout 为空；stderr 为错误原因 | `1` |
++
++`current` 没有交互步骤，不会返回取消码 `2`。
++
++## 错误与边界
++
++| 情况 | 结果 |
++| --- | --- |
++| 显式 `KUBECONFIG` 缺失、不可读或格式无效 | 报错，不回退到全局默认 |
++| 生效配置没有当前 context、集群引用无效、API 地址不是合法 HTTP(S) 或用户引用缺失 | 报错 |
++| 受管 YAML 被外部修改、摘要不匹配 | 仍按文件当前内容显示，但不输出 `Managed:`，不认领为受管条目 |
++| 多文件合并的来源指向不同条目，或受管来源与库外来源混用 | 不标记为受管条目 |
++| 路径经软链接和 `..` 绕过库目录 | 不识别为受管条目 |
++
++配置内容不会回显到错误信息中。`current` 只描述当前可读状态，不证明凭据可用或集群可达；后者用 [`probe`](probe.md)。
++
++## 相关文档
++
++- [架构设计：切换与状态](../../architecture.md#切换与状态)
++- [切换作用域对照](../../guides/switch-scope.md)
++- [`use`](use.md)（全局与会话切换）
++- [`ns`](ns.md)（修改当前受管条目的命名空间）
++- [`probe`](probe.md)（服务与身份检查）
+diff --git a/docs/reference/cli/use.md b/docs/reference/cli/use.md
+index b8e66ce..6ab4e82 100644
+--- a/docs/reference/cli/use.md
++++ b/docs/reference/cli/use.md
+@@ -60,4 +60,4 @@ kubenav use -e [NAME|ID]   # 同上
+ - [架构设计：切换与状态](../../architecture.md#切换与状态)
+ - [切换作用域对照](../../guides/switch-scope.md)
+ - [`ns`](ns.md)
+-- [`current`](../../reference/README.md)（待补）
++- [`current`](current.md)

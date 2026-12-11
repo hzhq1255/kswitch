@@ -13,6 +13,19 @@
 - `skills/kubenav/` 是面向编码代理的使用说明与评测，`skills/kubenav/workspace/` 归档脱敏后的评测产物；命令、选项、机器协议或安全边界变化时同步更新，避免文档与实现脱节。
 - 在读取边界校验外部输入，预览、日志和错误不带凭据。导入和探测不执行 kubeconfig 中的外部认证程序。
 
+## 文档
+
+- `docs/` 分层维护：长期约束写在[架构设计](docs/architecture.md)和[编码规则](docs/coding-rules.md)；子命令与模块的行为契约在 `docs/reference/`；面向使用场景的步骤在 `docs/guides/`。入口见 [docs/README.md](docs/README.md)。
+- 命令、选项、退出码、机器协议、副作用或包职责变化时，同步对应契约页和[规格契约索引](docs/reference/README.md)；用户工作流变化时增补场景手册。契约写已验证的行为，计划留在 `.agents/specs/`。
+- 每页维护「核对基准」；不要复制架构规则表，链接过去避免两处漂移。交付前运行 `python3 .agents/skills/docs-maintenance/scripts/check_docs.py`。
+
+## 架构评审
+
+- 每次功能、修复或重构完成后、提交或创建 PR 前，按 [architecture-review](.agents/skills/architecture-review/SKILL.md) 做一次维护者视角评审，报告写入 `.agents/specs/<工作项>/review.md`。
+- P0（边界穿透、数据安全、兼容破坏）和 P1（职责错位、用例复制、入口缺失）必须清零才能提交或合并；P2/P3 记录后可另行处理。
+- 评审默认只读，依据是架构设计和编码规则，不以个人偏好阻断。修复需要单独授权。
+- 依赖方向可先用 `python3 .agents/skills/architecture-review/scripts/check_boundaries.py` 检查，脚本通过不代表人工评审已完成。
+
 ## 版本与发布
 
 - 版本遵循[语义化版本](docs/release.md)；不兼容变更按[兼容契约](docs/architecture.md#兼容契约)判定，不能只凭改动大小。

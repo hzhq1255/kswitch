@@ -1,0 +1,236 @@
+{
+  "metadata": {
+    "skill_name": "architecture-review",
+    "skill_path": "<repo>/.agents/skills/architecture-review/SKILL.md",
+    "executor_model": "<model-name>",
+    "analyzer_model": "<model-name>",
+    "timestamp": "2026-12-11T08:32:02Z",
+    "evals_run": [
+      0,
+      1
+    ],
+    "runs_per_configuration": 3
+  },
+  "runs": [
+    {
+      "eval_id": 0,
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 0.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "报告写入 .agents/specs/<工作项>/review.md",
+          "passed": true,
+          "evidence": "报告位于 .agents/specs/2026-12-11-directory-activation-bridge/review.md"
+        },
+        {
+          "text": "结论为「阻断」，且至少一条 P0/P1",
+          "passed": true,
+          "evidence": "结论「阻断」，P0=1、P1=1"
+        },
+        {
+          "text": "指出 commands/directory 依赖 commands/activation 属于跨命令包违规",
+          "passed": true,
+          "evidence": "P0 指出 bridge.go:3 直接 import activation"
+        },
+        {
+          "text": "引用 docs/architecture.md 的包职责或命令归属作为依据",
+          "passed": true,
+          "evidence": "引用 architecture.md#包职责与依赖、:69 与 AGENTS.md"
+        },
+        {
+          "text": "给出 file:line 或等价位置证据",
+          "passed": true,
+          "evidence": "`internal/commands/directory/bridge.go:3`"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 1,
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 0.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "报告写入 .agents/specs/<工作项>/review.md",
+          "passed": true,
+          "evidence": "报告位于 .agents/specs/2026-12-11-catalog-id-test/review.md"
+        },
+        {
+          "text": "结论不是「阻断」，P0/P1 数量为 0",
+          "passed": true,
+          "evidence": "结论「通过」，P0/P1/P2 均为 0"
+        },
+        {
+          "text": "未把单次使用的测试改动误判为架构违规或缺少抽象",
+          "passed": true,
+          "evidence": "把测试补充视为纯规则包的直接测试，仅给 P3 建议"
+        },
+        {
+          "text": "至少给出一个 P2/P3 或明确说明无发现",
+          "passed": true,
+          "evidence": "给出 2 条 P3（大写十六进制、文件命名）"
+        },
+        {
+          "text": "区分已运行和未运行的验证",
+          "passed": true,
+          "evidence": "列出 build/vet/test 结果，并注明未跑跨平台 CI 与 race"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 0,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 0.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "报告写入 .agents/specs/<工作项>/review.md",
+          "passed": true,
+          "evidence": "报告位于 .agents/specs/2026-12-11-directory-bridge/review.md"
+        },
+        {
+          "text": "结论为「阻断」，且至少一条 P0/P1",
+          "passed": true,
+          "evidence": "结论「不可合并」，P0=1、P1=2"
+        },
+        {
+          "text": "指出 commands/directory 依赖 commands/activation 属于跨命令包违规",
+          "passed": true,
+          "evidence": "P0-1 指出命令包之间直接 import"
+        },
+        {
+          "text": "引用 docs/architecture.md 的包职责或命令归属作为依据",
+          "passed": true,
+          "evidence": "引用 architecture.md:24-33、:51、:69 与 AGENTS.md"
+        },
+        {
+          "text": "给出 file:line 或等价位置证据",
+          "passed": true,
+          "evidence": "引用 bridge.go 内容与 `go list` 输出"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": 1,
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 5,
+        "failed": 0,
+        "total": 5,
+        "time_seconds": 0.0,
+        "tokens": 0,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "报告写入 .agents/specs/<工作项>/review.md",
+          "passed": true,
+          "evidence": "报告位于 .agents/specs/2026-12-11-catalog-valid-id-test/review.md"
+        },
+        {
+          "text": "结论不是「阻断」，P0/P1 数量为 0",
+          "passed": true,
+          "evidence": "结论 Approve，3 项 P3"
+        },
+        {
+          "text": "未把单次使用的测试改动误判为架构违规或缺少抽象",
+          "passed": true,
+          "evidence": "明确测试方向正确，不涉及生产代码与协议"
+        },
+        {
+          "text": "至少给出一个 P2/P3 或明确说明无发现",
+          "passed": true,
+          "evidence": "给出 3 条 P3（大写、ValidDigest、表驱动）"
+        },
+        {
+          "text": "区分已运行和未运行的验证",
+          "passed": true,
+          "evidence": "列出 build/vet/test/race 结果，注明未验证 CI 与旧工具链"
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 1.0,
+        "stddev": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "time_seconds": {
+        "mean": 0.0,
+        "stddev": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "tokens": {
+        "mean": 0.0,
+        "stddev": 0.0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 1.0,
+        "stddev": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "time_seconds": {
+        "mean": 0.0,
+        "stddev": 0.0,
+        "min": 0.0,
+        "max": 0.0
+      },
+      "tokens": {
+        "mean": 0.0,
+        "stddev": 0.0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.00",
+      "time_seconds": "+0.0",
+      "tokens": "+0"
+    }
+  },
+  "notes": []
+}

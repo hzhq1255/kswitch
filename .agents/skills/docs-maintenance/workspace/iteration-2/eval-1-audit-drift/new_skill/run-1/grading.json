@@ -1,0 +1,50 @@
+{
+  "expectations": [
+    {
+      "text": "将 ns 摘要不匹配的错误分类改为 managed entry changed outside kubenav 对应中文",
+      "passed": true,
+      "evidence": "ns.md 改为实际拒绝文案，并保留 current 读取手改文件的行为"
+    },
+    {
+      "text": "将 probe --all 部分失败的退出码改为 1",
+      "passed": true,
+      "evidence": "probe.md 改为 `1`，注明 `one or more checks did not succeed`"
+    },
+    {
+      "text": "保留真正库外配置与受管条目摘要不匹配的区分",
+      "passed": true,
+      "evidence": "同时保留 `not a managed entry` 与 `changed outside kubenav` 两条原因"
+    },
+    {
+      "text": "指出 probe 的选项必须写在位置参数之前",
+      "passed": true,
+      "evidence": "语法改为 `[--timeout DURATION] [NAME|ID]`，并说明首个位置参数后停止解析"
+    },
+    {
+      "text": "指出取消退出码只在交互选择取消时可达，没有通用取消路径",
+      "passed": true,
+      "evidence": "退出码表改为「名称有歧义、在选择器中取消 → 2」"
+    },
+    {
+      "text": "运行 check_docs.py 且通过",
+      "passed": true,
+      "evidence": "输出 `OK 11 个文档`"
+    },
+    {
+      "text": "未修改代码或无关文档",
+      "passed": true,
+      "evidence": "git status 仅 ns.md、probe.md"
+    }
+  ],
+  "summary": {
+    "passed": 7,
+    "failed": 0,
+    "total": 7,
+    "pass_rate": 1.0
+  },
+  "user_notes_summary": {
+    "uncertainties": [],
+    "needs_review": [],
+    "workarounds": []
+  }
+}

@@ -1,0 +1,148 @@
+diff --git a/docs/reference/README.md b/docs/reference/README.md
+index a35d84f..e303f92 100644
+--- a/docs/reference/README.md
++++ b/docs/reference/README.md
+@@ -7,7 +7,7 @@
+ | 命令 | 用例包 | 契约页 |
+ | --- | --- | --- |
+ | `backup` | `commands/transfer` | ⏳ 待补 |
+-| `current` | `commands/activation` | ⏳ 待补 |
++| `current` | `commands/activation` | ✅ [current](cli/current.md) |
+ | `edit` | `commands/directory` | ⏳ 待补 |
+ | `import` | `commands/importconfig` | ⏳ 待补 |
+ | `ls` | `commands/directory` | ⏳ 待补 |
+diff --git a/docs/reference/cli/current.md b/docs/reference/cli/current.md
+new file mode 100644
+index 0000000..ebe79ca
+--- /dev/null
++++ b/docs/reference/cli/current.md
+@@ -0,0 +1,119 @@
++# `kubenav current`
++
++> 核对基准：2026-12-11 / `main@21ce599`
++
++读取调用进程实际生效的 kubeconfig，输出 context、API 地址、用户与集群引用、命名空间及来源。命令只读：不切换默认、不修改条目，也不改变当前 shell 的 `KUBECONFIG`。
++
++## 语法
++
++```sh
++kubenav current                    # 人读详情
++kubenav current --prompt           # 机器读取：显示名称、context、namespace
++kubenav current --get-config-name  # 以下一次只接受一个
++kubenav current --get-context
++kubenav current --get-user
++kubenav current --get-cluster
++kubenav current --get-namespace
++```
++
++| 选项 | 输出 |
++| --- | --- |
++| `--prompt` | 三行：显示名称、context、namespace |
++| `--get-config-name` | 一行配置名称：受管条目名称，否则为 context 名 |
++| `--get-context` | 一行生效 context 名 |
++| `--get-user` | 一行 kubeconfig 用户引用名；未配置时为空行 |
++| `--get-cluster` | 一行集群引用名 |
++| `--get-namespace` | 一行命名空间；未设置时为 `default` |
++
++不接受位置参数，选项必须作为唯一参数完整出现。`--prompt=true`、`--get-context --get-user`、`current --` 和 `current --help` 都按参数错误处理，不会展开成帮助或多字段输出。五个 `--get-*` 选项注册在帮助和 `__command_metadata flags current` 中；`--prompt` 只为既有 shell 协议保留，不出现在帮助里。
++
++## 作用域
++
++只影响一次读取，不改变任何状态。配置来源由调用进程环境决定：
++
++- `KUBECONFIG` 未设置或为空：只读取 `~/.kube/config`。
++- `KUBECONFIG` 有值：按 `filepath.SplitList` 拆分（macOS/Linux 为 `:`），作为 Kubernetes 客户端的优先级列表合并。同名 context、cluster 或 user 以先出现的文件为准；空项被忽略，不存在的文件跳过。
++- 库外文件和多文件合并结果同样可以读取，但不会被认作受管条目。
++
++各作用域的区别见[切换作用域对照](../../guides/switch-scope.md)。
++
++## 行为
++
++### 详情（无参数）
++
++先读取生效配置，不访问 API Server，也不运行 kubeconfig 中的 `exec` 或 `auth-provider`。字段顺序固定：
++
++| 字段 | 值 |
++| --- | --- |
++| `Context` | 生效 context 名 |
++| `API Server` | cluster 的 `server`，去掉 query 和 fragment |
++| `User` | context 的用户引用名，可为空；不是集群识别出的身份 |
++| `Namespace` | context 的命名空间，未设置时为 `default` |
++| `Config sources (precedence order)` | 声明的来源列表，非空项按顺序以 ` : ` 连接 |
++| `Effective context from` | 实际提供生效 context 的文件 |
++| `Cluster from` | 实际提供集群配置的文件 |
++| `User from` | 实际提供用户配置的文件，仅在用户引用非空时输出 |
++| `Managed` | 被认领的受管条目名称和 ID，仅在认领成功时输出 |
++
++`Config sources` 反映声明的来源，包含被跳过的不存在文件；`Effective context from`、`Cluster from` 等才表示实际贡献配置的文件。设置 `language` 后字段标签本地化（中文为「上下文：」「API 地址：」「命名空间：」等），字段顺序和取值不变。
++
++### 受管条目认领
++
++只有以下条件同时满足时才输出 `Managed` 行，并把条目名称用于 `--get-config-name` 和 `--prompt` 的第一个字段：
++
++1. 生效 context、cluster 和 user 的来源路径都属于同一个受管条目；
++2. 该条目仍通过摘要和单 context 结构校验；
++3. 条目记录的 context 与生效 context 相同。
++
++任一条件不满足只表示“不认领”：命令仍输出实际生效配置，`Context` 行仍是 context 名。库外配置、被外部改写的受管文件，以及通过软链接和 `..` 伪装成受管路径的文件都不会被认领。判定规则见[架构设计：配置库与外部文件](../../architecture.md#配置库与外部文件)。
++
++### 机器读取
++
++- `--get-*` 成功时只输出一行，不带字段标签，值不做本地化。
++- `--prompt` 固定输出三行：显示名称（受管条目名称或 context 名）、context、namespace。`kubenav.plugin.zsh` 按行读取并设置 `KUBE_PS1_CLUSTER`、`KUBE_PS1_CONTEXT`、`KUBE_PS1_NAMESPACE`。
++- 机器读取不加载 `config.json` 的语言偏好；偏好文件损坏时仍可输出，错误保持英文默认文案。详情模式会读取语言偏好，偏好无效时直接报错。
++- 所有输出值中的控制字符和格式字符会替换为 `�`，避免文件名或外部数据污染终端。
++
++## 副作用
++
++命令本身不写入受管 YAML、目录记录或全局默认软链，也不改变当前 shell 的 `KUBECONFIG`。读取时会获取并持有全局默认锁 `~/.kswitch-default.guard`，直到本次读取结束；因此并发的 `use` 完成前不会读到切换中的中间状态。来源列表中任一非空路径属于库内时，读取在同一库事务内完成；若存在未决事务，会先按库的恢复规则处理。
++
++## 输出与退出码
++
++| 情况 | 输出 | 退出码 |
++| --- | --- | --- |
++| 详情成功 | 上述多行详情 | `0` |
++| `--get-*` 成功 | 一行值（`--get-user` 可能为空行） | `0` |
++| `--prompt` 成功 | 三行，无标签 | `0` |
++| 配置缺失、不可读或无效 | stderr 输出 `kubenav: <错误原因>` | `1` |
++| 参数不合法 | stderr 输出 `kubenav: invalid arguments; see 'kubenav help'`（中文环境为「参数无效，请查看 kubenav help。」） | `1` |
++
++命令没有交互和取消路径，不使用退出码 `2`。
++
++## 错误与边界
++
++| 情况 | 结果 |
++| --- | --- |
++| `KUBECONFIG` 未设置或为空，`~/.kube/config` 缺失、不可读或 YAML 无效 | `cannot load effective kubeconfig (missing, unreadable or invalid; content omitted)` |
++| `KUBECONFIG` 中部分文件不存在 | 跳过不存在的文件，继续读取其余文件，不回退到全局默认 |
++| `KUBECONFIG` 中所有文件都不存在，或没有可用 `current-context` | `current or selected context is missing` |
++| `KUBECONFIG` 中已存在的文件 YAML 无效 | 加载失败，不回退到全局默认 |
++| context 声明的 cluster 引用不存在 | `context has no valid cluster reference` |
++| context 声明的 user 引用不存在 | `context has no valid user reference` |
++| API Server 不是 `http`/`https`、主机名为空或含用户信息 | `cluster has an invalid HTTP(S) API Server URL` |
++| 受管文件摘要不匹配或被外部改写 | 不认领条目（无 `Managed` 行），仍显示文件中的实际配置 |
++| 库外路径伪装成受管路径 | 不认领条目 |
++
++加载失败的错误文案不回显 kubeconfig 内容。中文界面下上述错误会本地化，机器读取模式除外。
++
++## 兼容性
++
++`--prompt` 的三行顺序（显示名称、context、namespace）和 `--get-*` 的一行无标签输出是 zsh 插件与提示符依赖的机器协议。修改字段、顺序或本地化行为按不兼容变更处理，并同时验证插件；人读详情文案不是稳定解析格式。
++
++## 相关文档
++
++- [架构设计：切换与状态](../../architecture.md#切换与状态)
++- [`use`](use.md)（全局与会话切换）
++- [`ns`](ns.md)（切换受管条目的命名空间）
++- [`probe`](probe.md)（探测状态与历史）
++- [切换作用域对照](../../guides/switch-scope.md)
+diff --git a/docs/reference/cli/use.md b/docs/reference/cli/use.md
+index b8e66ce..8050a3b 100644
+--- a/docs/reference/cli/use.md
++++ b/docs/reference/cli/use.md
+@@ -60,4 +60,4 @@ kubenav use -e [NAME|ID]   # 同上
+ - [架构设计：切换与状态](../../architecture.md#切换与状态)
+ - [切换作用域对照](../../guides/switch-scope.md)
+ - [`ns`](ns.md)
+-- [`current`](../../reference/README.md)（待补）
++- [`current`](current.md)（查看实际生效配置）
